@@ -1,0 +1,8 @@
+{
+  "BizInt": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\BizInt_correlation.csv",
+  "Adis": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\Adis_correlation.csv",
+  "GlobalData_Basic": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\GlobalData_Basic_correlation.csv",
+  "GlobalData_Description": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\GlobalData_Description_correlation.csv",
+  "GlobalData_Targets": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\GlobalData_Targets_correlation.csv",
+  "GlobalData_SingleRow": "C:\\Users\\pchop\\Workspace\\data_profiling_project\\outputs\\GlobalData_SingleRow_correlation.csv"
+}

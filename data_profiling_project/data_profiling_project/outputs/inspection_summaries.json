@@ -1,0 +1,127 @@
+{
+  "BizInt": {
+    "rows": 1613,
+    "cols": 16,
+    "duplicate_rows": 0,
+    "missing_pct_top10": {
+      "AdisInsight Drugs": 51.46,
+      "Target Names": 21.33,
+      "Route of Admin": 21.08,
+      "GlobalData Drugs": 17.73,
+      "Mechanism of Action": 14.14,
+      "Therapeutic Activity": 0.19,
+      "Drug Name": 0.0,
+      "#": 0.0,
+      "Highest Phase (Normalized)": 0.0,
+      "Companies (Roles)": 0.0
+    },
+    "dtypes": {
+      "object": 15,
+      "int64": 1
+    }
+  },
+  "Adis": {
+    "rows": 786,
+    "cols": 39,
+    "duplicate_rows": 0,
+    "missing_pct_top10": {
+      "Biomarkers-not specified": 100.0,
+      "Biomarkers-Exclusion": 100.0,
+      "Biomarkers-Inclusion": 100.0,
+      "Biomarkers-Safety": 100.0,
+      "Antimicrobial Activity": 99.87,
+      "Comparative Efficacy": 99.75,
+      "Immunogenicity": 99.62,
+      "PRIME country": 99.49,
+      "Route Of Elimination": 98.22,
+      "Drug Interactions": 97.07
+    },
+    "dtypes": {
+      "object": 34,
+      "float64": 4,
+      "int64": 1
+    }
+  },
+  "GlobalData_Basic": {
+    "rows": 4134,
+    "cols": 31,
+    "duplicate_rows": 1,
+    "missing_pct_top10": {
+      "Inactive/Discontinued Date": 100.0,
+      "Reason for Discontinuation": 100.0,
+      "Rare Disease": 100.0,
+      "Last Development Stage": 100.0,
+      "Line of Therapy": 100.0,
+      "Gene Therapy Vector": 99.37,
+      "Application Type": 96.32,
+      "Lead Pipeline Drug": 93.49,
+      "First-In-Class": 91.07,
+      "Drug Descriptor": 43.06
+    },
+    "dtypes": {
+      "object": 26,
+      "float64": 5
+    }
+  },
+  "GlobalData_Description": {
+    "rows": 4134,
+    "cols": 13,
+    "duplicate_rows": 133,
+    "missing_pct_top10": {
+      "Brand Name": 37.88,
+      "Efficacy Details": 37.47,
+      "Safety Details": 37.25,
+      "Generic Name": 27.77,
+      "Drug Geography": 0.24,
+      "Development Stage": 0.19,
+      "Indication": 0.19,
+      "Company Name": 0.19,
+      "Therapy Area": 0.19,
+      "Mechanism of Action Description": 0.19
+    },
+    "dtypes": {
+      "object": 13
+    }
+  },
+  "GlobalData_Targets": {
+    "rows": 1648,
+    "cols": 12,
+    "duplicate_rows": 1,
+    "missing_pct_top10": {
+      "EC Codes": 68.57,
+      "Generic Name": 54.07,
+      "Target Synonyms": 27.67,
+      "Uniprot ID": 9.65,
+      "Ensemble ID": 9.53,
+      "Entrez ID": 9.53,
+      "HUGO ID": 9.53,
+      "Gene Names": 9.53,
+      "Highest Development Stage": 0.49,
+      "Official Target Name": 0.49
+    },
+    "dtypes": {
+      "object": 11,
+      "float64": 1
+    }
+  },
+  "GlobalData_SingleRow": {
+    "rows": 1375,
+    "cols": 34,
+    "duplicate_rows": 2,
+    "missing_pct_top10": {
+      "Gene Therapy Vector": 98.69,
+      "First-In-Class": 82.47,
+      "Efficacy Details": 81.67,
+      "Safety Details": 81.31,
+      "Generic Name": 63.27,
+      "Chemical Formula": 62.62,
+      "CAS Number": 61.38,
+      "Chemical Name": 60.44,
+      "Drug Descriptor": 51.42,
+      "Inactive/Discontinued Date": 34.84
+    },
+    "dtypes": {
+      "object": 34
+    }
+  }
+}

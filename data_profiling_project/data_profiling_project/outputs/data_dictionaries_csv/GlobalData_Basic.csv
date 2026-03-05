@@ -1,0 +1,32 @@
+dataset,column,dtype,non_null_count,missing_count,missing_pct,unique_count,example_values
+GlobalData_Basic,Line of Therapy,float64,0,4134,100.0,0,[]
+GlobalData_Basic,Last Development Stage,float64,0,4134,100.0,0,[]
+GlobalData_Basic,Inactive/Discontinued Date,float64,0,4134,100.0,0,[]
+GlobalData_Basic,Reason for Discontinuation,float64,0,4134,100.0,0,[]
+GlobalData_Basic,Rare Disease,float64,0,4134,100.0,0,[]
+GlobalData_Basic,Gene Therapy Vector,object,26,4108,99.37,2,"['Adeno Associated Virus (AAV)', 'Adeno Associated Virus (AAV)', 'Adeno Associated Virus (AAV)']"
+GlobalData_Basic,Application Type,object,152,3982,96.32,4,"['NDA-505(b)(1)', 'NDA-505(b)(1)', 'NDA-505(b)(1)']"
+GlobalData_Basic,Lead Pipeline Drug,object,269,3865,93.49,1,"['Yes', 'Yes', 'Yes']"
+GlobalData_Basic,First-In-Class,object,369,3765,91.07,1,"['Yes', 'Yes', 'Yes']"
+GlobalData_Basic,Drug Descriptor,object,2354,1780,43.06,130,"['Recombinant', 'Recombinant', 'Recombinant']"
+GlobalData_Basic,Brand Name,object,2568,1566,37.88,714,"['Ozempic', 'Ozempic', 'Ozempic']"
+GlobalData_Basic,Chemical Formula,object,2877,1257,30.41,340,"['C187H291N45O59', 'C187H291N45O59', 'C187H291N45O59']"
+GlobalData_Basic,Generic Name,object,2986,1148,27.77,275,"['semaglutide', 'semaglutide', 'semaglutide']"
+GlobalData_Basic,CAS Number,object,3016,1118,27.04,336,"['910463-68-2', '910463-68-2', '910463-68-2']"
+GlobalData_Basic,Chemical Name,object,3019,1115,26.97,377,"['L-Histidyl-2-methylalanyl-L-alpha-glutamylglycyl-L-threonyl-L-phenylalanyl-L-threonyl-L-seryl-L-alpha-aspartyl-L-valyl-L-seryl-L-seryl-L-tyrosyl-L-leucyl-L-alpha-glutamylglycyl-L-glutaminyl-L-alanyl-L-alanyl-N6-(N-(17-carboxy-1-oxoheptadecyl)-L-gamma-glutamyl-2-(2-(2-aminoethoxy)ethoxy)acetyl-2-(2-(2-aminoethoxy)ethoxy)acetyl)-L-lysyl-L-alpha-glutamyl-L-phenylalanyl-L-isoleucyl-L-alanyl-L-tryptophyl-L-leucyl-L-valyl-L-arginylglycyl-L-arginylglycine', 'L-Histidyl-2-methylalanyl-L-alpha-glutamylglycyl-L-threonyl-L-phenylalanyl-L-threonyl-L-seryl-L-alpha-aspartyl-L-valyl-L-seryl-L-seryl-L-tyrosyl-L-leucyl-L-alpha-glutamylglycyl-L-glutaminyl-L-alanyl-L-alanyl-N6-(N-(17-carboxy-1-oxoheptadecyl)-L-gamma-glutamyl-2-(2-(2-aminoethoxy)ethoxy)acetyl-2-(2-(2-aminoethoxy)ethoxy)acetyl)-L-lysyl-L-alpha-glutamyl-L-phenylalanyl-L-isoleucyl-L-alanyl-L-tryptophyl-L-leucyl-L-valyl-L-arginylglycyl-L-arginylglycine', 'L-Histidyl-2-methylalanyl-L-alpha-glutamylglycyl-L-threonyl-L-phenylalanyl-L-threonyl-L-seryl-L-alpha-aspartyl-L-valyl-L-seryl-L-seryl-L-tyrosyl-L-leucyl-L-alpha-glutamylglycyl-L-glutaminyl-L-alanyl-L-alanyl-N6-(N-(17-carboxy-1-oxoheptadecyl)-L-gamma-glutamyl-2-(2-(2-aminoethoxy)ethoxy)acetyl-2-(2-(2-aminoethoxy)ethoxy)acetyl)-L-lysyl-L-alpha-glutamyl-L-phenylalanyl-L-isoleucyl-L-alanyl-L-tryptophyl-L-leucyl-L-valyl-L-arginylglycyl-L-arginylglycine']"
+GlobalData_Basic,Route of Administration,object,3747,387,9.36,39,"['Subcutaneous', 'Subcutaneous', 'Subcutaneous']"
+GlobalData_Basic,Mechanism of Action,object,3767,367,8.88,314,"['Glucagon Like Peptide 1 Receptor Agonist', 'Glucagon Like Peptide 1 Receptor Agonist', 'Glucagon Like Peptide 1 Receptor Agonist']"
+GlobalData_Basic,Target,object,3781,353,8.54,307,"['Glucagon Like Peptide 1 Receptor', 'Glucagon Like Peptide 1 Receptor', 'Glucagon Like Peptide 1 Receptor']"
+GlobalData_Basic,Molecule Type,object,3935,199,4.81,29,"['Recombinant Peptide', 'Recombinant Peptide', 'Recombinant Peptide']"
+GlobalData_Basic,Alias Name,object,4041,93,2.25,1282,"['Analog of GLP-1; FLOW (CKD Sema 1.0 mg); Long-acting once-daily GLP-1 analogue; NN 9535; NN-9535; NN9535; NNC 0113-0217; NNC 01130217; NNC-01130217; NNC0113-0217; Novotai; Novotel; once-weekly analogue of GLP-1; once-weekly semaglutide 1.0 mg; Ozempic; Poviztra; Sema combo; Semaglutide; sustain forte', 'Analog of GLP-1; FLOW (CKD Sema 1.0 mg); Long-acting once-daily GLP-1 analogue; NN 9535; NN-9535; NN9535; NNC 0113-0217; NNC 01130217; NNC-01130217; NNC0113-0217; Novotai; Novotel; once-weekly analogue of GLP-1; once-weekly semaglutide 1.0 mg; Ozempic; Poviztra; Sema combo; Semaglutide; sustain forte', 'Analog of GLP-1; FLOW (CKD Sema 1.0 mg); Long-acting once-daily GLP-1 analogue; NN 9535; NN-9535; NN9535; NNC 0113-0217; NNC 01130217; NNC-01130217; NNC0113-0217; Novotai; Novotel; once-weekly analogue of GLP-1; once-weekly semaglutide 1.0 mg; Ozempic; Poviztra; Sema combo; Semaglutide; sustain forte']"
+GlobalData_Basic,ATC Classification,object,4123,11,0.27,378,"['A05BA Liver therapy; A10BJ Glucagon-like peptide-1 (GLP-1) analogues; C01EB Other cardiac preparations', 'A05BA Liver therapy; A10BJ Glucagon-like peptide-1 (GLP-1) analogues; C01EB Other cardiac preparations', 'A05BA Liver therapy; A10BJ Glucagon-like peptide-1 (GLP-1) analogues; C01EB Other cardiac preparations']"
+GlobalData_Basic,Drug Geography,object,4124,10,0.24,37,"['EU', 'China', 'India']"
+GlobalData_Basic,Therapy Area,object,4126,8,0.19,1,"['Metabolic Disorders', 'Metabolic Disorders', 'Metabolic Disorders']"
+GlobalData_Basic,Indication,object,4126,8,0.19,3,"['Type 2 Diabetes', 'Type 2 Diabetes', 'Type 2 Diabetes']"
+GlobalData_Basic,Drug Type,object,4126,8,0.19,3,"['Innovator (NME)', 'Innovator (NME)', 'Innovator (NME)']"
+GlobalData_Basic,Development Stage,object,4126,8,0.19,8,"['Marketed', 'Marketed', 'Marketed']"
+GlobalData_Basic,Highest Development Stage,object,4126,8,0.19,9,"['Marketed', 'Marketed', 'Marketed']"
+GlobalData_Basic,Company Name,object,4126,8,0.19,1146,"['Novo Nordisk AS', 'Novo Nordisk (China) Pharmaceuticals Co Ltd', 'Novo Nordisk India Pvt Ltd']"
+GlobalData_Basic,Drug Name,object,4126,8,0.19,1192,"['Ozempic', 'Ozempic', 'Ozempic']"
+GlobalData_Basic,Sub Drug Id,object,4128,6,0.15,4102,"['M278097', 'M396305', 'M492303']"
+GlobalData_Basic,Drug Id,object,4131,3,0.07,1371,"['1042', '1042', '1042']"
