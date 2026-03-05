@@ -1,4 +1,5 @@
 git clone https://github.com/ecgoodm2_ncstate/591-nc-biotech.git
+
 cd 591-nc-biotech
 
 # create venv
