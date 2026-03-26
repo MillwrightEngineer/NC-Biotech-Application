@@ -1,4 +1,4 @@
-"# Project Setup Guide
+# Project Setup Guide
 
 This repository contains **two separate components**:
 
@@ -123,4 +123,3 @@ python -c \"import sys; print(sys.executable)\"
 ```
 
 Confirms the correct virtual environment is active.
-"
