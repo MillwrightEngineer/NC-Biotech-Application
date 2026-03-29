@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f5f7fb;
+  --foreground: #172033;
 }
 
 @theme inline {
@@ -12,15 +12,77 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Segoe UI", sans-serif;
+  margin: 0;
+}
+
+.page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.panel {
+  width: min(640px, 100%);
+  background: #ffffff;
+  border: 1px solid #d9e2f2;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 12px 30px rgba(25, 40, 72, 0.08);
+}
+
+.panel h1 {
+  margin: 0 0 16px;
+  font-size: 1.75rem;
+}
+
+.upload-form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.file-input {
+  display: none;
+}
+
+.upload-form button {
+  border: 0;
+  border-radius: 10px;
+  background: #1e5eff;
+  color: #ffffff;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.upload-form button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.file-list {
+  margin: 16px 0 0;
+  padding-left: 20px;
+}
+
+.error {
+  color: #ba1a1a;
+  margin-top: 16px;
+}
+
+.result {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef4ff;
+  overflow-x: auto;
 }
