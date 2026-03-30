@@ -10,6 +10,11 @@ type UploadResponse = {
     size: number;
     path: string;
   }>;
+  rejected_files: Array<{
+    filename: string;
+    content_type: string | null;
+    errors: string[];
+  }>;
 };
 
 export default function Home() {
@@ -61,6 +66,11 @@ export default function Home() {
 
       const data: UploadResponse = await response.json();
       setResult(data);
+      setError(
+        data.rejected_files.length > 0
+          ? "Some files were rejected during validation."
+          : null
+      );
     } catch (uploadError) {
       setError(
         uploadError instanceof Error ? uploadError.message : "Upload failed."
@@ -107,7 +117,33 @@ export default function Home() {
         {error ? <p className="error">{error}</p> : null}
 
         {result ? (
-          <pre className="result">{JSON.stringify(result, null, 2)}</pre>
+          <div className="result">
+            <h2>Accepted Files:</h2>
+            {result.uploaded_files.length > 0 ? (
+              <ul className="file-list">
+                {result.uploaded_files.map((file) => (
+                  <li key={file.path}>
+                    {file.filename} ({file.size} bytes)
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No files were accepted.</p>
+            )}
+
+            <h2>Rejected Files:</h2>
+            {result.rejected_files.length > 0 ? (
+              <ul className="file-list">
+                {result.rejected_files.map((file) => (
+                  <li key={file.filename}>
+                    <strong>{file.filename}</strong>: {file.errors.join(" ")}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No files were rejected.</p>
+            )}
+          </div>
         ) : null}
       </section>
     </main>
