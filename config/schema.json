@@ -1,0 +1,411 @@
+{
+	"description": "Canonical schema, source schemas, and validation output structure",
+	"canonical_schema": {
+		"drug_name": {
+			"type": "string",
+			"required": true,
+			"description": "Primary product name"
+		},
+		"common_drug_name": {
+			"type": "string",
+			"required": false,
+			"description": "Generic name, alias, synonym, or fallback common name"
+		},
+		"adisinsight_drug_id": {
+			"type": "string",
+			"required": false,
+			"description": "AdisInsight drug identifier"
+		},
+		"globaldata_drug_id": {
+			"type": "string",
+			"required": false,
+			"description": "GlobalData drug identifier"
+		},
+		"developer": {
+			"type": "string",
+			"required": false,
+			"description": "Primary developer/originator"
+		},
+		"company_roles": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Organization names with roles"
+		},
+		"highest_phase": {
+			"type": "enum",
+			"required": false,
+			"description": "Highest development phase",
+			"allowed_values": [
+				"Pre-registration",
+				"Pre-clinical",
+				"Launched",
+				"Phase 0",
+				"Phase 1",
+				"Phase 1/2",
+				"Phase 2",
+				"Phase 2/3",
+				"Phase 3",
+				"IND Filed",
+				"CTA Filed",
+				"Registered",
+				"Clinical Phase Unknown"
+			]
+		},
+		"indication_phases": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Indication-specific development stages"
+		},
+		"indications": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Indications associated with the drug"
+		},
+		"product_description": {
+			"type": "string",
+			"required": false,
+			"description": "Drug/product description"
+		},
+		"mechanisms_of_action": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Mechanism(s) of action"
+		},
+		"therapeutic_activity": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Therapeutic activity class(es)"
+		},
+		"route_of_admin": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Routes of administration"
+		},
+		"target_names": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Drug targets"
+		},
+		"update_date": {
+			"type": "date",
+			"required": false,
+			"description": "Last significant source update date"
+		}
+	},
+	"canonical_record_rules": [
+		{
+			"rule": "at_least_one_source_id_required",
+			"fields": ["adisinsight_drug_id", "globaldata_drug_id"],
+			"error_code": "missing_all_source_ids",
+			"message": "At least one source drug ID must be present."
+		}
+	],
+	"merge_rules": {
+		"drug_name": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		},
+		"common_drug_name": {
+			"source_precedence": ["globaldata", "adisinsight"]
+		},
+		"highest_phase": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		},
+		"indications": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		},
+		"mechanisms_of_action": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		},
+		"route_of_admin": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		},
+		"target_names": {
+			"source_precedence": ["adisinsight", "globaldata"]
+		}
+	},
+	"canonical_validation_rules": {
+		"drug_name": {
+			"errors": ["null", "empty", "incorrect_type"]
+		},
+		"common_drug_name": {
+			"errors": ["incorrect_type"]
+		},
+		"highest_phase": {
+			"errors": ["incorrect_type", "invalid_enum_value"]
+		},
+		"indications": {
+			"errors": ["incorrect_type"]
+		},
+		"mechanisms_of_action": {
+			"errors": ["incorrect_type"]
+		},
+		"route_of_admin": {
+			"errors": ["incorrect_type"]
+		},
+		"target_names": {
+			"errors": ["incorrect_type"]
+		}
+	},
+	"sources": {
+		"adisinsight": {
+			"source_schema": {
+				"Drug ID": {
+					"type": "string",
+					"required": true
+				},
+				"Drug Name": {
+					"type": "string",
+					"required": true
+				},
+				"Highest Development Phase": {
+					"type": "enum",
+					"required": false,
+					"allowed_values": [
+						"Clinical Phase Unknown",
+						"Marketed",
+						"Phase 0",
+						"Phase I",
+						"Phase I/II",
+						"Phase II",
+						"Phase II/III",
+						"Phase III",
+						"Preclinical",
+						"Preregistration",
+						"Registered"
+					]
+				},
+				"Indication": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Mechanism Of Action": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Organisation": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Route Of Administration": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Therapeutic Class (WHO)": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Synonyms/Brand Names": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Last Significant Update": {
+					"type": "string",
+					"required": false,
+					"accepted_formats": [
+						"MM/DD/YYYY",
+						"DD/MM/YYYY"
+					],
+					"normalized_format": "YYYY/MM/DD"
+				},
+				"Targets": {
+					"type": "list[string]",
+					"required": false
+				}
+			},
+			"mapping_to_canonical": {
+				"Drug ID": ["adisinsight_drug_id"],
+				"Drug Name": ["drug_name", "common_drug_name"],
+				"Highest Development Phase": ["highest_phase"],
+				"Indication": ["indications"],
+				"Mechanism Of Action": ["mechanisms_of_action"],
+				"Organisation": ["developer", "company_roles"],
+				"Route Of Administration": ["route_of_admin"],
+				"Therapeutic Class (WHO)": ["therapeutic_activity"],
+				"Synonyms/Brand Names": ["common_drug_name"],
+				"Last Significant Update": ["update_date"],
+				"Targets": ["target_names"]
+			},
+			"validation_rules": {
+				"Drug ID": {
+		          "errors": ["null", "empty", "incorrect_type", "duplicate_value"]
+		        },
+		        "Drug Name": {
+		          "errors": ["null", "empty", "incorrect_type", "duplicate_value"]
+		        },
+		        "Highest Development Phase": {
+		          "errors": ["incorrect_type", "invalid_enum_value"]
+		        },
+		        "Indication": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Mechanism Of Action": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Organisation": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Route Of Administration": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Therapeutic Class (WHO)": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Synonyms/Brand Names": {
+		          "errors": ["incorrect_type"]
+		        },
+		        "Last Significant Update": {
+		          "errors": ["incorrect_type", "invalid_date"]
+		        },
+		        "Targets": {
+		          "errors": ["incorrect_type"]
+		        }
+			}
+		},
+		"globaldata": {
+			"source_schema": {
+				"Drug ID": {
+					"type": "string",
+					"required": true
+				},
+				"Drug Name": {
+					"type": "string",
+					"required": true
+				},
+				"Indication": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Development Stage": {
+					"type": "string",
+					"required": false
+				},
+				"Generic Name": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Alias Name": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Route of Administration": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Target": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Mechanism of Action": {
+					"type": "list[string]",
+					"required": false
+				},
+				"Highest Development Stage": {
+					"type": "enum",
+					"required": false,
+					"allowed_values": [
+						"Pre-registration",
+						"Pre-clinical",
+						"Phase 0",
+						"Phase I",
+						"Phase II",
+						"Phase III",
+						"IND/CTA Filed",
+						"Filing rejected/Withdrawn"
+					]
+				},
+				"Drug Description": {
+					"type": "string",
+					"required": false
+				}
+			},
+			"mapping_to_canonical": {
+				"Drug ID": ["globaldata_drug_id"],
+				"Drug Name": ["drug_name"],
+				"Indication": ["indications", "indication_phases"],
+				"Development Stage": ["indication_phases"],
+				"Generic Name": ["common_drug_name"],
+				"Alias Name": ["common_drug_name"],
+				"Route of Administration": ["route_of_admin"],
+				"Target": ["target_names"],
+				"Mechanism of Action": ["mechanisms_of_action"],
+				"Highest Development Stage": ["highest_phase"],
+				"Drug Description": ["product_description"]
+			},
+			"validation_rules": {
+				"Drug ID": {
+					"errors": ["null", "empty", "incorrect_type", "duplicate_value"]
+				},
+				"Drug Name": {
+					"errors": ["null", "empty", "incorrect_type"]
+				},
+				"Indication": {
+					"errors": ["incorrect_type"]
+				},
+				"Development Stage": {
+					"errors": ["incorrect_type"]
+				},
+				"Generic Name": {
+					"errors": ["incorrect_type"]
+				},
+				"Alias Name": {
+					"errors": ["incorrect_type"]
+				},
+				"Route of Administration": {
+					"errors": ["incorrect_type"]
+				},
+				"Target": {
+					"errors": ["incorrect_type"]
+				},
+				"Mechanism of Action": {
+					"errors": ["incorrect_type"]
+				},
+				"Highest Development Stage": {
+					"errors": ["incorrect_type", "invalid_enum_value"]
+				},
+				"Drug Description": {
+					"errors": ["incorrect_type"]
+				}
+			}
+		}
+	},
+	"validation_output_schema": {
+		"dataset_level": {
+			"source": "string",
+			"dataset_file": "string",
+			"validated_at": "ISO-8601 datetime",
+			"summary": {
+				"total_rows": "integer",
+				"valid_rows": "integer",
+				"invalid_rows": "integer",
+				"warning_rows": "integer"
+			}
+		},
+		"row_level": {
+			"row_number": "integer",
+			"source_record_id": "string|null",
+			"is_valid": "boolean",
+			"severity": "none|warning|error",
+			"source_fields": "object",
+			"canonical_projection": "object",
+			"errors": [
+				{
+					"field": "string",
+					"canonical_field": "string",
+					"error_code": "string",
+					"message": "string",
+					"value": "any",
+					"required": "boolean"
+				}
+			],
+			"warnings": [
+				{
+					"field": "string",
+					"canonical_field": "string",
+					"warning_code": "string",
+					"message": "string",
+					"value": "any"
+				}
+			]
+		}
+	}
+}
