@@ -1,13 +1,18 @@
 {
 	"description": "Canonical schema, source schemas, and validation output structure",
 	"canonical_schema": {
+		"canonical_record_id": {
+		  "type": "string",
+		  "required": false,
+		  "description": "Internal application identifier for the canonical merged record"
+		},
 		"drug_name": {
 			"type": "string",
 			"required": true,
 			"description": "Primary product name"
 		},
-		"common_drug_names": {
-			"type": "list[string]",
+		"common_drug_name": {
+			"type": "string",
 			"required": false,
 			"description": "Generic name, alias, synonym, or fallback common name"
 		},
@@ -20,6 +25,11 @@
 			"type": "string",
 			"required": false,
 			"description": "GlobalData drug identifier"
+		},
+		"globaldata_sub_drug_id": {
+			"type": "string",
+			"required": false,
+			"description": "GlobalData drug variant identifier"
 		},
 		"developer": {
 			"type": "string",
@@ -97,7 +107,7 @@
 			"rule": "at_least_one_source_id_required",
 			"fields": ["adisinsight_drug_id", "globaldata_drug_id"],
 			"error_code": "missing_all_source_ids",
-			"message": "At least one source drug ID must be present."
+			"message": "At least one source drug Id must be present."
 		}
 	],
 	"merge_rules": {
@@ -124,6 +134,9 @@
 		}
 	},
 	"canonical_validation_rules": {
+		"canonical_record_id": {
+			"errors": ["incorrect_type"]
+		},
 		"drug_name": {
 			"errors": ["null", "empty", "incorrect_type"]
 		},
@@ -263,7 +276,11 @@
 		},
 		"globaldata": {
 			"source_schema": {
-				"Drug ID": {
+				"Drug Id": {
+					"type": "string",
+					"required": true
+				},
+				"Sub Drug Id": {
 					"type": "string",
 					"required": true
 				},
@@ -319,7 +336,8 @@
 				}
 			},
 			"mapping_to_canonical": {
-				"Drug ID": ["globaldata_drug_id"],
+				"Drug Id": ["globaldata_drug_id"],
+				"Sub Drug Id": ["globaldata_sub_drug_id"],
 				"Drug Name": ["drug_name"],
 				"Indication": ["indications", "indication_phases"],
 				"Development Stage": ["indication_phases"],
@@ -332,8 +350,11 @@
 				"Drug Description": ["product_description"]
 			},
 			"validation_rules": {
-				"Drug ID": {
-					"errors": ["null", "empty", "incorrect_type", "duplicate_value"]
+				"Drug Id": {
+					"errors": ["null", "empty", "incorrect_type"]
+				},
+				"Sub Drug Id": {
+					"errors": ["null", "empty", "incorrect_type"]
 				},
 				"Drug Name": {
 					"errors": ["null", "empty", "incorrect_type"]
