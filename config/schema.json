@@ -6,8 +6,8 @@
 			"required": true,
 			"description": "Primary product name"
 		},
-		"common_drug_name": {
-			"type": "string",
+		"common_drug_names": {
+			"type": "list[string]",
 			"required": false,
 			"description": "Generic name, alias, synonym, or fallback common name"
 		},
