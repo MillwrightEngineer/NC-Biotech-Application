@@ -282,7 +282,7 @@
 				},
 				"Sub Drug Id": {
 					"type": "string",
-					"required": true
+					"required": false
 				},
 				"Drug Name": {
 					"type": "string",

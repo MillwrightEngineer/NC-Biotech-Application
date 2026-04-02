@@ -1,9 +1,10 @@
 from pathlib import Path
 from io import BytesIO
-from typing import Annotated
+from typing import Annotated, Any
 
 import pandas as pd
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
@@ -18,6 +19,10 @@ app.add_middleware(
 
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+REPORT_DIR = UPLOAD_DIR / "reports"
+REPORT_DIR.mkdir(parents=True, exist_ok=True)
+
+SCHEMA_PATH = Path(__file__).resolve().parents[3] / "config" / "schema.json"
 
 SUPPORTED_FILE_TYPES = {
     ".csv": {
@@ -42,8 +47,17 @@ SUPPORTED_FILE_TYPES = {
 def health_check():
     return {"status": "ok"}
 
+def load_schema() -> dict:
+    try:
+        import json
+        return json.loads(SCHEMA_PATH.read_text())
+    except Exception:
+        return {}
 
-def validate_file(file: UploadFile, contents: bytes):
+SCHEMA = load_schema()
+
+
+def validate_file(file: UploadFile):
     errors = []
     extension = Path(file.filename or "").suffix.lower()
 
@@ -59,16 +73,221 @@ def validate_file(file: UploadFile, contents: bytes):
             + "."
         )
 
-    try:
-        if extension == ".csv":
-            pd.read_csv(BytesIO(contents), nrows=1)
-        elif extension == ".xlsx":
-            pd.read_excel(BytesIO(contents), nrows=1)
-    except Exception:
-        errors.append("File could not be parsed. The file may be corrupted or unreadable.")
-
     return errors
 
+def _read_preview(
+    extension: str, contents: bytes, max_rows: int = 50, sheet_name: str | int | None = 0
+) -> pd.DataFrame:
+    if extension == ".csv":
+        return pd.read_csv(BytesIO(contents), header=None, nrows=max_rows)
+    if extension == ".xlsx":
+        return pd.read_excel(
+            BytesIO(contents), header=None, nrows=max_rows, sheet_name=sheet_name
+        )
+    raise ValueError("Unsupported file extension.")
+
+def _normalize_cell(value: Any) -> str:
+    if pd.isna(value):
+        return ""
+    return str(value).strip()
+
+def detect_header_row(
+    preview_df: pd.DataFrame, required_fields_map: dict[str, list[str]]
+) -> tuple[str | None, int | None]:
+    best = (None, None, 0)
+    for row_idx in range(preview_df.shape[0]):
+        row_values = [_normalize_cell(v) for v in preview_df.iloc[row_idx].tolist()]
+        row_set = {v for v in row_values if v}
+        for source_name, required_fields in required_fields_map.items():
+            if not required_fields:
+                continue
+            match_count = sum(1 for field in required_fields if field in row_set)
+            if match_count == len(required_fields) and match_count > best[2]:
+                best = (source_name, row_idx, match_count)
+    return best[0], best[1]
+
+def parse_file(
+    extension: str,
+    contents: bytes,
+    header_row: int | None = None,
+    sheet_name: str | int | None = 0,
+) -> pd.DataFrame:
+    if extension == ".csv":
+        return pd.read_csv(BytesIO(contents), header=header_row)
+    if extension == ".xlsx":
+        return pd.read_excel(BytesIO(contents), header=header_row, sheet_name=sheet_name)
+    raise ValueError("Unsupported file extension.")
+
+def detect_source_and_required_fields(df: pd.DataFrame) -> tuple[str | None, list[str]]:
+    sources = SCHEMA.get("sources", {})
+    candidates: list[tuple[str, int]] = []
+    for source_name, source in sources.items():
+        source_schema = source.get("source_schema", {})
+        required_fields = [
+            field
+            for field, spec in source_schema.items()
+            if isinstance(spec, dict) and spec.get("required") is True
+        ]
+        if required_fields and all(field in df.columns for field in required_fields):
+            candidates.append((source_name, len(required_fields)))
+
+    if not candidates:
+        return None, []
+
+    candidates.sort(key=lambda item: item[1], reverse=True)
+    best_source = candidates[0][0]
+    source_schema = sources[best_source]["source_schema"]
+    required_fields = [
+        field
+        for field, spec in source_schema.items()
+        if isinstance(spec, dict) and spec.get("required") is True
+    ]
+    return best_source, required_fields
+
+def required_fields_map() -> dict[str, list[str]]:
+    sources = SCHEMA.get("sources", {})
+    out: dict[str, list[str]] = {}
+    for source_name, source in sources.items():
+        source_schema = source.get("source_schema", {})
+        out[source_name] = [
+            field
+            for field, spec in source_schema.items()
+            if isinstance(spec, dict) and spec.get("required") is True
+        ]
+    return out
+
+def _is_missing(value: Any) -> bool:
+    if pd.isna(value):
+        return True
+    if isinstance(value, str) and value.strip() == "":
+        return True
+    return False
+
+def validate_rows(
+    df: pd.DataFrame,
+    required_fields: list[str],
+    max_failed_rows: int = 50,
+    max_passed_rows: int = 50,
+) -> tuple[pd.DataFrame, list[int], list[dict], list[dict], dict[str, int], list[dict]]:
+    if not required_fields:
+        return df.copy(), [], [], [], {}, []
+
+    required_df = df[required_fields]
+    missing_mask = required_df.map(_is_missing).any(axis=1)
+    invalid_indices = df.index[missing_mask].tolist()
+    valid_df = df.loc[~missing_mask].copy()
+    invalid_row_numbers = [int(idx) + 1 for idx in invalid_indices]
+
+    failed_rows_sample = []
+    passed_rows_sample = []
+    failed_column_counts: dict[str, int] = {}
+    failed_rows_full = []
+
+    if invalid_indices:
+        for idx in invalid_indices:
+            row_errors = []
+            row = df.loc[idx]
+            for field in required_fields:
+                value = row.get(field, None)
+                if _is_missing(value):
+                    row_errors.append(
+                        {
+                            "field": field,
+                            "error_code": "missing_required_value",
+                            "message": "Required value is missing or empty.",
+                            "value": None if pd.isna(value) else value,
+                            "required": True,
+                        }
+                    )
+                    failed_column_counts[field] = failed_column_counts.get(field, 0) + 1
+            if row_errors:
+                failed_rows_full.append(
+                    {
+                        "row_number": int(idx) + 1,
+                        "errors": row_errors,
+                    }
+                )
+                if len(failed_rows_sample) < max_failed_rows:
+                    failed_rows_sample.append(
+                        {
+                            "row_number": int(idx) + 1,
+                            "errors": row_errors,
+                        }
+                    )
+
+    valid_indices = df.index[~missing_mask].tolist()
+    for idx in valid_indices[:max_passed_rows]:
+        passed_rows_sample.append(
+            {
+                "row_number": int(idx) + 1,
+                "passed_fields": required_fields,
+            }
+        )
+
+    return (
+        valid_df,
+        invalid_row_numbers,
+        failed_rows_sample,
+        passed_rows_sample,
+        failed_column_counts,
+        failed_rows_full,
+    )
+
+def write_failure_report(
+    filename: str, failed_rows_full: list[dict]
+) -> dict[str, str]:
+    import json
+    safe_name = Path(filename).stem
+    json_path = REPORT_DIR / f"{safe_name}_validation_report.json"
+    csv_path = REPORT_DIR / f"{safe_name}_validation_report.csv"
+
+    json_path.write_text(json.dumps({"failed_rows": failed_rows_full}, indent=2))
+
+    csv_rows = []
+    for row in failed_rows_full:
+        row_number = row.get("row_number")
+        for err in row.get("errors", []):
+            csv_rows.append(
+                {
+                    "row_number": row_number,
+                    "field": err.get("field"),
+                    "error_code": err.get("error_code"),
+                    "message": err.get("message"),
+                    "value": err.get("value"),
+                }
+            )
+    pd.DataFrame(csv_rows).to_csv(csv_path, index=False)
+
+    return {
+        "json": str(json_path),
+        "csv": str(csv_path),
+        "json_filename": json_path.name,
+        "csv_filename": csv_path.name,
+    }
+
+@app.get("/reports/{report_filename}")
+def get_report(report_filename: str):
+    report_path = REPORT_DIR / report_filename
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="Report not found.")
+    return FileResponse(report_path)
+
+
+def write_validated_file(extension: str, df: pd.DataFrame, destination: Path):
+    if extension == ".csv":
+        df.to_csv(destination, index=False)
+        return
+    if extension == ".xlsx":
+        df.to_excel(destination, index=False)
+        return
+    raise ValueError("Unsupported file extension.")
+
+def list_sheet_names(contents: bytes) -> list[str]:
+    try:
+        xls = pd.ExcelFile(BytesIO(contents))
+        return xls.sheet_names
+    except Exception:
+        return []
 
 @app.post("/upload")
 async def upload_files(files: Annotated[list[UploadFile], File(...)]):
@@ -77,7 +296,8 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
     for file in files:
         contents = await file.read()
-        errors = validate_file(file, contents)
+        errors = validate_file(file)
+        per_sheet_results = []
 
         if errors:
             rejected_files.append(
@@ -90,17 +310,138 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             await file.close()
             continue
 
-        destination = UPLOAD_DIR / file.filename
-        destination.write_bytes(contents)
-
-        uploaded_files.append(
-            {
-                "filename": file.filename,
-                "content_type": file.content_type,
-                "size": len(contents),
-                "path": str(destination),
-            }
+        extension = Path(file.filename or "").suffix.lower()
+        sheet_names = (
+            list_sheet_names(contents) if extension == ".xlsx" else [None]
         )
+        if extension != ".xlsx":
+            sheet_names = [None]
+
+        for sheet_name in sheet_names:
+            try:
+                preview_df = _read_preview(extension, contents, sheet_name=sheet_name)
+                header_source, header_row = detect_header_row(
+                    preview_df, required_fields_map()
+                )
+                df = parse_file(
+                    extension, contents, header_row=header_row, sheet_name=sheet_name
+                )
+            except Exception:
+                per_sheet_results.append(
+                    {
+                        "sheet_name": sheet_name,
+                        "status": "rejected",
+                        "errors": [
+                            "File could not be parsed. The file may be corrupted or unreadable."
+                        ],
+                    }
+                )
+                continue
+
+            source_name, required_fields = detect_source_and_required_fields(df)
+            if source_name is None:
+                expected = required_fields_map()
+                expected_str = "; ".join(
+                    f"{k}: {', '.join(v)}" for k, v in expected.items() if v
+                )
+                per_sheet_results.append(
+                    {
+                        "sheet_name": sheet_name,
+                        "status": "rejected",
+                        "errors": [
+                            "Missing required columns for any known source schema.",
+                            f"Expected required columns by source: {expected_str}",
+                        ],
+                    }
+                )
+                continue
+
+            (
+                valid_df,
+                invalid_row_numbers,
+                failed_rows_sample,
+                passed_rows_sample,
+                failed_column_counts,
+                failed_rows_full,
+            ) = validate_rows(df, required_fields)
+            total_rows = int(df.shape[0])
+            valid_rows = int(valid_df.shape[0])
+            invalid_rows = total_rows - valid_rows
+
+            if valid_rows == 0:
+                per_sheet_results.append(
+                    {
+                        "sheet_name": sheet_name,
+                        "status": "rejected",
+                        "errors": ["No valid rows after required-field validation."],
+                    }
+                )
+                continue
+
+            if extension == ".xlsx":
+                safe_sheet = str(sheet_name).replace(" ", "_")
+                dest_name = (
+                    f"{Path(file.filename or 'dataset').stem}__{safe_sheet}.xlsx"
+                )
+                report_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}"
+            else:
+                safe_sheet = "csv"
+                dest_name = file.filename or "dataset.csv"
+                report_name = Path(file.filename or "dataset").stem
+            destination = UPLOAD_DIR / dest_name
+            write_validated_file(extension, valid_df, destination)
+
+            per_sheet_results.append(
+                {
+                    "sheet_name": sheet_name,
+                    "status": "accepted",
+                    "source": source_name,
+                    "validation_summary": {
+                        "total_rows": total_rows,
+                        "valid_rows": valid_rows,
+                        "invalid_rows": invalid_rows,
+                        "required_fields": required_fields,
+                        "failed_columns_counts": failed_column_counts,
+                    },
+                    "invalid_row_numbers": invalid_row_numbers,
+                    "failed_rows_sample": failed_rows_sample,
+                    "passed_rows_sample": passed_rows_sample,
+                    "report_files": write_failure_report(report_name, failed_rows_full),
+                    "path": str(destination),
+                }
+            )
+
+        if not per_sheet_results:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": ["No sheets could be processed."],
+                }
+            )
+            await file.close()
+            continue
+
+        size_bytes = len(contents)
+        accepted_sheets = [s for s in per_sheet_results if s["status"] == "accepted"]
+        if accepted_sheets:
+            uploaded_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "size": size_bytes,
+                    "sheets": per_sheet_results,
+                }
+            )
+        else:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": ["All sheets failed validation."],
+                    "sheets": per_sheet_results,
+                }
+            )
 
         await file.close()
 
