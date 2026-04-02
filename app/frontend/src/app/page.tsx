@@ -59,6 +59,7 @@ export default function Home() {
     process.env.NEXT_PUBLIC_BACKEND_BASE_URL ?? "http://127.0.0.1:8000";
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [result, setResult] = useState<UploadResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,29 +82,37 @@ export default function Home() {
     selectedFiles.forEach((file) => formData.append("files", file));
 
     setIsUploading(true);
+    setUploadProgress(0);
     setError(null);
     setResult(null);
 
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
+      const data: UploadResponse = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/upload", true);
+        xhr.responseType = "json";
+
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            setUploadProgress(percent);
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(xhr.response as UploadResponse);
+          } else {
+            const message =
+              (xhr.response as { error?: string })?.error ?? "Upload failed.";
+            reject(new Error(message));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error("Upload failed."));
+        xhr.send(formData);
       });
 
-      if (!response.ok) {
-        let message = "Upload failed.";
-
-        try {
-          const errorData = (await response.json()) as { error?: string };
-          message = errorData.error ?? message;
-        } catch {
-          message = "Upload failed.";
-        }
-
-        throw new Error(message);
-      }
-
-      const data: UploadResponse = await response.json();
       setResult(data);
       setError(
         data.rejected_files.length > 0
@@ -116,13 +125,22 @@ export default function Home() {
       );
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
     }
   };
 
   return (
     <main className="page">
       <section className="panel">
-        <h1>Dataset Upload</h1>
+        <div className="header">
+          <div>
+            <h1>Dataset Upload</h1>
+            <p className="subtitle">
+              Upload CSV or Excel files. We validate required fields and report
+              any failures by sheet.
+            </p>
+          </div>
+        </div>
         <form onSubmit={handleSubmit} className="upload-form">
           <input
             ref={inputRef}
@@ -131,93 +149,115 @@ export default function Home() {
             onChange={handleFileChange}
             className="file-input"
           />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={isUploading}
-          >
-            Browse
-          </button>
-          <button type="submit" disabled={isUploading}>
-            {isUploading ? "Uploading..." : "Upload Files"}
-          </button>
+          <div className="button-row">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={isUploading}
+            >
+              Browse
+            </button>
+            {selectedFiles.length > 0 ? (
+              <button type="submit" disabled={isUploading}>
+                {isUploading ? "Uploading..." : "Upload Files"}
+              </button>
+            ) : null}
+          </div>
         </form>
 
         {selectedFiles.length > 0 ? (
-          <ul className="file-list">
+          <div className="file-chip-list">
             {selectedFiles.map((file) => (
-              <li key={`${file.name}-${file.lastModified}`}>
-                {file.name} ({file.size} bytes)
-              </li>
+              <div
+                key={`${file.name}-${file.lastModified}`}
+                className="file-chip"
+              >
+                <span className="file-chip-name">{file.name}</span>
+                <span className="file-chip-meta">{file.size} bytes</span>
+              </div>
             ))}
-          </ul>
+          </div>
         ) : null}
 
         {error ? <p className="error">{error}</p> : null}
 
         {result ? (
           <div className="result">
-            <h2>Accepted Files:</h2>
-            {result.uploaded_files.length > 0 ? (
-              <div className="table-wrap">
-                <table className="upload-table">
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>Size</th>
-                      <th>Accepted sheets</th>
-                      <th>Rejected sheets</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.uploaded_files.map((file) => (
-                      <tr key={file.filename}>
-                        <td>{file.filename}</td>
-                        <td>{file.size} bytes</td>
-                        <td>
-                          {file.sheets.filter((s) => s.status === "accepted")
-                            .length ?? 0}
-                        </td>
-                        <td>
-                          {file.sheets.filter((s) => s.status === "rejected")
-                            .length ?? 0}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <div className="summary-grid">
+              <div className="summary-card">
+                <div className="section-title">Accepted Files</div>
+                {result.uploaded_files.length > 0 ? (
+                  <div className="table-wrap">
+                    <table className="upload-table">
+                      <thead>
+                        <tr>
+                          <th>File</th>
+                          <th>Size</th>
+                          <th>Accepted sheets</th>
+                          <th>Rejected sheets</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.uploaded_files.map((file) => (
+                          <tr key={file.filename}>
+                            <td>{file.filename}</td>
+                            <td>{file.size} bytes</td>
+                            <td>
+                              {
+                                file.sheets.filter(
+                                  (s) => s.status === "accepted"
+                                ).length
+                              }
+                            </td>
+                            <td>
+                              {
+                                file.sheets.filter(
+                                  (s) => s.status === "rejected"
+                                ).length
+                              }
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="muted">No files were accepted.</p>
+                )}
               </div>
-            ) : (
-              <p>No files were accepted.</p>
-            )}
 
-            <h2>Rejected Files:</h2>
-            {result.rejected_files.length > 0 ? (
-              <div className="table-wrap">
-                <table className="upload-table">
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>Errors</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.rejected_files.map((file) => (
-                      <tr key={file.filename}>
-                        <td>{file.filename}</td>
-                        <td>{file.errors.join(" ")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="summary-card">
+                <div className="section-title">Rejected Files</div>
+                {result.rejected_files.length > 0 ? (
+                  <div className="table-wrap">
+                    <table className="upload-table">
+                      <thead>
+                        <tr>
+                          <th>File</th>
+                          <th>Errors</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.rejected_files.map((file) => (
+                          <tr key={file.filename}>
+                            <td>{file.filename}</td>
+                            <td>{file.errors.join(" ")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="muted">No files were rejected.</p>
+                )}
               </div>
-            ) : (
-              <p>No files were rejected.</p>
-            )}
+            </div>
 
             {result.uploaded_files.map((file) => (
-              <div key={`details-${file.filename}`}>
-                <div>Sheet results for {file.filename}:</div>
+              <div key={`details-${file.filename}`} className="block-card">
+                <div className="section-title">
+                  Sheet results for {file.filename}
+                </div>
                 <div className="table-wrap">
                   <table className="upload-table">
                     <thead>
@@ -235,7 +275,17 @@ export default function Home() {
                       {file.sheets.map((sheet, idx) => (
                         <tr key={`${file.filename}-sheet-${idx}`}>
                           <td>{sheet.sheet_name ?? "CSV"}</td>
-                          <td>{sheet.status}</td>
+                          <td>
+                            <span
+                              className={`status-pill ${
+                                sheet.status === "accepted"
+                                  ? "status-accepted"
+                                  : "status-rejected"
+                              }`}
+                            >
+                              {sheet.status}
+                            </span>
+                          </td>
                           <td>
                             {sheet.validation_summary
                               ? `${sheet.validation_summary.valid_rows} / ${sheet.validation_summary.invalid_rows} / ${sheet.validation_summary.total_rows}`
@@ -259,23 +309,24 @@ export default function Home() {
                           </td>
                           <td>
                             {sheet.report_files ? (
-                              <>
+                              <div className="report-buttons">
                                 <a
+                                  className="report-button"
                                   href={`${backendBaseUrl}/reports/${sheet.report_files.json_filename}`}
                                   target="_blank"
                                   rel="noreferrer"
                                 >
                                   JSON
                                 </a>
-                                {" | "}
                                 <a
+                                  className="report-button"
                                   href={`${backendBaseUrl}/reports/${sheet.report_files.csv_filename}`}
                                   target="_blank"
                                   rel="noreferrer"
                                 >
                                   CSV
                                 </a>
-                              </>
+                              </div>
                             ) : (
                               "—"
                             )}
@@ -291,7 +342,7 @@ export default function Home() {
                   <div key={`${file.filename}-samples-${idx}`}>
                     {sheet.failed_rows_sample &&
                     sheet.failed_rows_sample.length > 0 ? (
-                      <div>
+                      <div className="block-card subtle">
                         <div>
                           Failed rows for {file.filename} /{" "}
                           {sheet.sheet_name ?? "CSV"} (top 50):
@@ -318,29 +369,24 @@ export default function Home() {
                         </ul>
                       </div>
                     ) : null}
-                    {sheet.passed_rows_sample &&
-                    sheet.passed_rows_sample.length > 0 ? (
-                      <div>
-                        <div>
-                          Passed rows for {file.filename} /{" "}
-                          {sheet.sheet_name ?? "CSV"} (top 50):
-                        </div>
-                        <ul className="file-list">
-                          {sheet.passed_rows_sample.map((row) => (
-                            <li
-                              key={`passed-row-${file.filename}-${sheet.sheet_name}-${row.row_number}`}
-                            >
-                              Row {row.row_number}: required fields present (
-                              {row.passed_fields.join(", ")})
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
                   </div>
                 ))}
               </div>
             ))}
+          </div>
+        ) : null}
+
+        {isUploading ? (
+          <div className="progress">
+            <div className="progress-label">
+              Uploading... {uploadProgress}%
+            </div>
+            <div className="progress-bar">
+              <div
+                className="progress-fill"
+                style={{ width: `${uploadProgress}%` }}
+              />
+            </div>
           </div>
         ) : null}
       </section>
