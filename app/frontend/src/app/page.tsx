@@ -74,6 +74,10 @@ export default function Home() {
     }
   };
 
+  const handleRemoveFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -176,7 +180,11 @@ export default function Home() {
                 onChange={handleFileChange}
                 className="file-input"
               />
-              <div className="upload-row">
+              <div
+                className={`upload-row ${
+                  selectedFiles.length === 0 ? "center-single" : ""
+                }`}
+              >
                 <div
                   className={`drop-zone ${isDragging ? "is-dragging" : ""}`}
                   onDragOver={(event) => {
@@ -217,17 +225,25 @@ export default function Home() {
                   <div className="file-list-card">
                     <div className="file-list-title">Selected files</div>
                     <div className="file-list-items scrollable">
-                      {selectedFiles.map((file) => (
-                        <div
-                          key={`${file.name}-${file.lastModified}`}
-                          className="file-item"
-                        >
-                          <div className="file-item-name">{file.name}</div>
-                          <div className="file-item-meta">
-                            {formatBytes(file.size)}
-                          </div>
+                    {selectedFiles.map((file, index) => (
+                      <div
+                        key={`${file.name}-${file.lastModified}`}
+                        className="file-item"
+                      >
+                        <div className="file-item-name">{file.name}</div>
+                        <div className="file-item-meta">
+                          {formatBytes(file.size)}
                         </div>
-                      ))}
+                        <button
+                          type="button"
+                          className="remove-file"
+                          onClick={() => handleRemoveFile(index)}
+                          aria-label={`Remove ${file.name}`}
+                        >
+                          <i className="fa-solid fa-xmark" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
                     </div>
                   </div>
                 ) : null}

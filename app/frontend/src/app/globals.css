@@ -358,6 +358,11 @@ body {
   --upload-row-height: 220px;
 }
 
+.upload-row.center-single {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
 .drop-zone-wrap {
   height: var(--upload-row-height);
   display: flex;
@@ -446,16 +451,33 @@ body {
   justify-content: space-between;
   align-items: center;
   border: 1px solid #e3e7ee;
+  gap: 10px;
 }
 
 .file-item-name {
   font-size: 0.9rem;
   font-weight: 600;
+  flex: 1 1 auto;
 }
 
 .file-item-meta {
-  font-size: 0.85rem;
+  font-size: 0.5rem;
   color: #7a869a;
+  white-space: nowrap;
+}
+
+.remove-file {
+  border: 0;
+  background: transparent;
+  color: #8a94a6;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.remove-file:hover {
+  color: #c92626;
 }
 
 .primary-button {
