@@ -234,14 +234,21 @@ export default function Home() {
                         <div className="file-item-meta">
                           {formatBytes(file.size)}
                         </div>
-                        <button
-                          type="button"
+                        <span
                           className="remove-file"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => handleRemoveFile(index)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              handleRemoveFile(index);
+                            }
+                          }}
                           aria-label={`Remove ${file.name}`}
                         >
-                          <i className="fa-solid fa-xmark" aria-hidden="true" />
-                        </button>
+                         x <i className="fa-solid fa-xmark" aria-hidden="true" />
+                        </span>
                       </div>
                     ))}
                     </div>

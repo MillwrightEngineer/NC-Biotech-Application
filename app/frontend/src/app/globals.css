@@ -465,19 +465,37 @@ body {
   color: #7a869a;
   white-space: nowrap;
 }
-
 .remove-file {
-  border: 0;
-  background: transparent;
-  color: #8a94a6;
-  font-size: 16px;
-  line-height: 1;
-  padding: 4px;
-  cursor: pointer;
+    background-color: rgb(247, 247, 247);
+    color: rgb(189, 65, 65);
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    
+    /* Fixed Dimensions */
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0; /* CRITICAL: Prevents the parent container from squishing the button */
+    flex-grow: 0;   /* Ensures it never gets larger either */
+    
+    /* Border - defined here */
+    border: 2px solid rgb(154, 53, 53);
+    
+    /* Text/Icon alignment */
+    font-size: 0.75rem;
+    line-height: 1; /* Forces the text height to not interfere */
+    padding: 0;
+    margin: 0;
+
 }
 
 .remove-file:hover {
-  color: #c92626;
+    background-color: rgb(224, 152, 152);
+    /* Explicitly keep border width identical */
+    border: 2px solid rgb(154, 53, 53); 
+    color: rgb(247, 247, 247);
 }
 
 .primary-button {
