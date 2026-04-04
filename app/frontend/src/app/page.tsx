@@ -75,7 +75,29 @@ export default function Home() {
   };
 
   const handleRemoveFile = (index: number) => {
+    const removedFile = selectedFiles[index];
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+    if (!removedFile) return;
+
+    setResult((prev) => {
+      if (!prev) return prev;
+      const uploaded_files = prev.uploaded_files.filter(
+        (file) => file.filename !== removedFile.name
+      );
+      const rejected_files = prev.rejected_files.filter(
+        (file) => file.filename !== removedFile.name
+      );
+
+      if (uploaded_files.length === 0 && rejected_files.length === 0) {
+        return null;
+      }
+
+      return {
+        ...prev,
+        uploaded_files,
+        rejected_files,
+      };
+    });
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
