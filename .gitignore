@@ -19,3 +19,5 @@ outputs.zip
 # OS
 .DS_Store
 Thumbs.db
+
+uploads/
