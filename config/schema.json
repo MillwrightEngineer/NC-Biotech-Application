@@ -387,6 +387,120 @@
 					"errors": ["incorrect_type"]
 				}
 			}
+		},
+		"globaldata_multirow": {
+			"source_schema": {
+				"Drug Id": {
+				"type": "string",
+				"required": true
+				},
+				"Sub Drug Id": {
+				"type": "string",
+				"required": true
+				},
+				"Drug Name": {
+				"type": "string",
+				"required": true
+				},
+				"Indication": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Development Stage": {
+				"type": "string",
+				"required": false
+				},
+				"Generic Name": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Alias Name": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Route of Administration": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Target": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Mechanism of Action": {
+				"type": "list[string]",
+				"required": false
+				},
+				"Highest Development Stage": {
+				"type": "enum",
+				"required": false,
+				"allowed_values": [
+					"Pre-registration",
+					"Pre-clinical",
+					"Phase 0",
+					"Phase I",
+					"Phase II",
+					"Phase III",
+					"IND/CTA Filed",
+					"Filing rejected/Withdrawn"
+				]
+				},
+				"Drug Description": {
+				"type": "string",
+				"required": false
+				}
+			},
+			"mapping_to_canonical": {
+				"Drug Id": ["globaldata_drug_id"],
+				"Sub Drug Id": ["globaldata_sub_drug_id"],
+				"Drug Name": ["drug_name"],
+				"Indication": ["indications", "indication_phases"],
+				"Development Stage": ["indication_phases"],
+				"Generic Name": ["common_drug_name"],
+				"Alias Name": ["common_drug_name"],
+				"Route of Administration": ["route_of_admin"],
+				"Target": ["target_names"],
+				"Mechanism of Action": ["mechanisms_of_action"],
+				"Highest Development Stage": ["highest_phase"],
+				"Drug Description": ["product_description"]
+			},
+			"validation_rules": {
+				"Drug Id": {
+				"errors": ["null", "empty", "incorrect_type"]
+				},
+				"Sub Drug Id": {
+				"errors": ["null", "empty", "incorrect_type"]
+				},
+				"Drug Name": {
+				"errors": ["null", "empty", "incorrect_type"]
+				},
+				"Indication": {
+				"errors": ["incorrect_type"]
+				},
+				"Development Stage": {
+				"errors": ["incorrect_type"]
+				},
+				"Generic Name": {
+				"errors": ["incorrect_type"]
+				},
+				"Alias Name": {
+				"errors": ["incorrect_type"]
+				},
+				"Route of Administration": {
+				"errors": ["incorrect_type"]
+				},
+				"Target": {
+				"errors": ["incorrect_type"]
+				},
+				"Mechanism of Action": {
+				"errors": ["incorrect_type"]
+				},
+				"Highest Development Stage": {
+				"errors": ["incorrect_type", "invalid_enum_value"]
+				},
+				"Drug Description": {
+				"errors": ["incorrect_type"]
+				}
+			}
 		}
 	},
 	"validation_output_schema": {
