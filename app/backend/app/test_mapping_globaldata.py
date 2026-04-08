@@ -3,52 +3,47 @@ import pandas as pd
 from app.backend.app.schema_mapping import (
     build_standardized_dataframe,
     enforce_required_canonical_fields,
+    get_canonical_columns,
     load_schema,
     validate_required_canonical_fields,
 )
 
-schema = load_schema()
 
-globaldata_df = pd.DataFrame(
-    {
-        "Drug Id": ["G-500"],
-        "Sub Drug Id": ["SG-1"],
-        "Drug Name": ["WindMed"],
-        "Generic Name": ["Wind Generic"],
-        "Highest Development Stage": ["Phase III"],
-        "Indication": ["Hypertension"],
-        "Mechanism of Action": ["Inhibitor"],
-        "Drug Description": ["Sample description"],
-        "Extra Field": ["keep out of output"],
-    }
-)
+def test_globaldata_mapping():
+    schema = load_schema()
 
-standardized, unmapped = build_standardized_dataframe(globaldata_df, "globaldata", schema)
+    globaldata_df = pd.DataFrame(
+        {
+            "Drug Id": ["G-500"],
+            "Sub Drug Id": ["SG-1"],
+            "Drug Name": ["WindMed"],
+            "Generic Name": ["Wind Generic"],
+            "Highest Development Stage": ["Phase III"],
+            "Indication": ["Hypertension"],
+            "Mechanism of Action": ["Inhibitor"],
+            "Drug Description": ["Sample description"],
+            "Extra Field": ["keep out of output"],
+        }
+    )
 
-print("Canonical columns:")
-print(standardized.columns.tolist())
+    standardized, unmapped = build_standardized_dataframe(
+        globaldata_df,
+        "globaldata",
+        schema,
+    )
 
-print("\nMapped sample:")
-print(
-    standardized[
-        [
-            "globaldata_drug_id",
-            "globaldata_sub_drug_id",
-            "drug_name",
-            "common_drug_name",
-            "highest_phase",
-            "indications",
-            "mechanisms_of_action",
-            "product_description",
-        ]
-    ]
-)
+    assert standardized.columns.tolist() == get_canonical_columns(schema)
 
-print("\nUnmapped columns:")
-print(unmapped)
+    assert standardized.loc[0, "globaldata_drug_id"] == "G-500"
+    assert standardized.loc[0, "globaldata_sub_drug_id"] == "SG-1"
+    assert standardized.loc[0, "drug_name"] == "WindMed"
+    assert standardized.loc[0, "common_drug_name"] == "Wind Generic"
+    assert standardized.loc[0, "highest_phase"] == "Phase III"
+    assert standardized.loc[0, "indications"] == "Hypertension"
+    assert standardized.loc[0, "mechanisms_of_action"] == "Inhibitor"
+    assert standardized.loc[0, "product_description"] == "Sample description"
 
-print("\nMissing required fields:")
-print(validate_required_canonical_fields(standardized, schema))
+    assert unmapped == ["Extra Field"]
+    assert validate_required_canonical_fields(standardized, schema) == []
 
-enforce_required_canonical_fields(standardized, schema)
-print("\nRequired field validation passed.")
+    enforce_required_canonical_fields(standardized, schema)
