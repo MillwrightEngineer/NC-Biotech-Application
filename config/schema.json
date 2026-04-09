@@ -47,7 +47,8 @@
 			"description": "Highest development phase",
 			"allowed_values": [
 				"Pre-registration",
-				"Pre-clinical",
+				"Preclinical",
+				"Marketed",
 				"Launched",
 				"Phase 0",
 				"Phase 1",
@@ -211,7 +212,7 @@
 					"type": "list[string]",
 					"required": false
 				},
-				"Last Significant Update": {
+				"Last Significant Update Date": {
 					"type": "string",
 					"required": false,
 					"accepted_formats": [
@@ -235,7 +236,7 @@
 				"Route Of Administration": ["route_of_admin"],
 				"Therapeutic Class (WHO)": ["therapeutic_activity"],
 				"Synonyms/Brand Names": ["common_drug_name"],
-				"Last Significant Update": ["update_date"],
+				"Last Significant Update Date": ["update_date"],
 				"Targets": ["target_names"]
 			},
 			"validation_rules": {
@@ -321,7 +322,8 @@
 					"required": false,
 					"allowed_values": [
 						"Pre-registration",
-						"Pre-clinical",
+						"Preclinical",
+						"Marketed",
 						"Phase 0",
 						"Phase I",
 						"Phase II",
@@ -435,7 +437,8 @@
 				"required": false,
 				"allowed_values": [
 					"Pre-registration",
-					"Pre-clinical",
+					"Preclinical",
+					"Marketed",
 					"Phase 0",
 					"Phase I",
 					"Phase II",
