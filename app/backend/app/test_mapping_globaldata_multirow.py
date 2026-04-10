@@ -1,6 +1,7 @@
 import pandas as pd
 
 from app.schema_mapping import (
+    build_globaldata_multirow_dataframe,
     build_normalized_source_dataframe,
     enforce_required_source_fields,
     load_schema,
@@ -48,3 +49,48 @@ def test_globaldata_multirow_source_normalization_keeps_source_schema_shape():
     assert normalized.loc[0, "Drug Description"] == "Sample description"
     assert unmapped == ["Extra Field"]
     enforce_required_source_fields(normalized, "globaldata_multirow", schema)
+
+
+def test_build_globaldata_multirow_dataframe_merges_description_and_targets():
+    basic_df = pd.DataFrame(
+        {
+            "Drug Id": ["G-500", "G-500", "G-600"],
+            "Sub Drug Id": ["SG-1", "SG-2", "SG-3"],
+            "Drug Name": ["WindMed", "WindMed Variant", "RainMed"],
+            "Target": ["Old Target", "Old Target", "Other Old Target"],
+        }
+    )
+
+    description_df = pd.DataFrame(
+        {
+            "Drug Id": ["G-500", "G-500", "G-600"],
+            "Drug Description": [
+                "Description row 1",
+                "Description row 2",
+                "Description row 3",
+            ],
+        }
+    )
+
+    targets_df = pd.DataFrame(
+        {
+            "Drug Id": ["G-500", "G-500", "G-600"],
+            "Official Target Name": ["EGFR", "VEGF", "PDGFR"],
+        }
+    )
+
+    merged = build_globaldata_multirow_dataframe(
+        basic_df,
+        description_df,
+        targets_df,
+    )
+
+    assert merged.loc[0, "Sub Drug Id"] == "SG-1"
+    assert merged.loc[1, "Sub Drug Id"] == "SG-2"
+    assert merged.loc[0, "Drug Description"] == "Description row 1"
+    assert merged.loc[1, "Drug Description"] == "Description row 2"
+    assert merged.loc[2, "Drug Description"] == "Description row 3"
+
+    assert merged.loc[0, "Target"] == ["EGFR", "VEGF"]
+    assert merged.loc[1, "Target"] == ["EGFR", "VEGF"]
+    assert merged.loc[2, "Target"] == ["PDGFR"]
