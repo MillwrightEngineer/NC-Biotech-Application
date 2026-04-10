@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .schema_mapping import (
     build_normalized_source_dataframe,
     enforce_required_source_fields,
+    build_globaldata_multirow_dataframe,
 )
 
 app = FastAPI()
@@ -321,6 +322,20 @@ def choose_sheet_name(sheet_names: list[str]) -> str | None:
 
     return sheet_names[0]
 
+def read_globaldata_multirow_sheets(contents: bytes) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    xls = pd.ExcelFile(BytesIO(contents))
+
+    def _read(sheet_name: str) -> pd.DataFrame:
+        preview = pd.read_excel(xls, sheet_name=sheet_name, header=None, nrows=50)
+        _, header_row = detect_header_row(preview, required_fields_map())
+        return pd.read_excel(xls, sheet_name=sheet_name, header=header_row)
+
+    basic_df = _read("Basic Drug Information")
+    description_df = _read("Detailed Drug Description")
+    targets_df = _read("Drug Target Details")
+
+    return basic_df, description_df, targets_df
+
 @app.post("/upload")
 async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     uploaded_files = []
@@ -349,9 +364,28 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             _, header_row = detect_header_row(
                 preview_df, required_fields_map()
             )
-            df = parse_file(
-                extension, contents, header_row=header_row, sheet_name=sheet_name
-            )
+            
+            if extension == ".xlsx":
+                try:
+                    # Try multi-sheet GlobalData path first
+                    basic_df, description_df, targets_df = read_globaldata_multirow_sheets(contents)
+
+                    df = build_globaldata_multirow_dataframe(
+                        basic_df,
+                        description_df,
+                        targets_df,
+                    )
+
+                    sheet_name = "Basic Drug Information"
+                except Exception:
+                    # fallback to normal single-sheet behavior
+                    df = parse_file(
+                        extension, contents, header_row=header_row, sheet_name=sheet_name
+                    )
+            else:
+                df = parse_file(
+                    extension, contents, header_row=header_row, sheet_name=sheet_name
+                )
         except Exception:
             rejected_files.append(
                 {

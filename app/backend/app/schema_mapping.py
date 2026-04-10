@@ -324,6 +324,114 @@ def enforce_required_canonical_fields(
             + ", ".join(missing_or_empty)
         )
 
+def _normalize_join_key(value: Any) -> str:
+    normalized = _normalize_string_value(value)
+    return "" if pd.isna(normalized) else str(normalized)
+
+
+def _dedupe_preserve_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    deduped: list[str] = []
+
+    for value in values:
+        key = value.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(value)
+
+    return deduped
+
+
+def _aggregate_target_names(series: pd.Series) -> Any:
+    items: list[str] = []
+
+    for value in series.tolist():
+        normalized_items = _coerce_item_to_normalized_strings(value)
+        items.extend(normalized_items)
+
+    deduped = _dedupe_preserve_order(items)
+    return deduped if deduped else pd.NA
+
+
+def validate_globaldata_multirow_alignment(
+    basic_df: pd.DataFrame,
+    description_df: pd.DataFrame,
+) -> None:
+    if len(basic_df) != len(description_df):
+        raise ValueError(
+            "GlobalData multirow alignment failed: "
+            "Basic Drug Information and Detailed Drug Description "
+            "must have the same number of rows."
+        )
+
+    if "Drug Id" not in basic_df.columns or "Drug Id" not in description_df.columns:
+        raise ValueError(
+            "GlobalData multirow alignment failed: "
+            "'Drug Id' must exist in both Basic Drug Information "
+            "and Detailed Drug Description."
+        )
+
+    basic_ids = basic_df["Drug Id"].map(_normalize_join_key).reset_index(drop=True)
+    description_ids = description_df["Drug Id"].map(_normalize_join_key).reset_index(drop=True)
+
+    if not basic_ids.equals(description_ids):
+        raise ValueError(
+            "GlobalData multirow alignment failed: "
+            "Drug Id values in Basic Drug Information and "
+            "Detailed Drug Description do not match row-by-row."
+        )
+
+
+def build_globaldata_multirow_dataframe(
+    basic_df: pd.DataFrame,
+    description_df: pd.DataFrame,
+    targets_df: pd.DataFrame,
+) -> pd.DataFrame:
+    validate_globaldata_multirow_alignment(basic_df, description_df)
+
+    merged = basic_df.copy().reset_index(drop=True)
+    description_aligned = description_df.reset_index(drop=True)
+
+    if "Drug Description" in description_aligned.columns:
+        if "Drug Description" not in merged.columns:
+            merged["Drug Description"] = description_aligned["Drug Description"]
+        else:
+            merged["Drug Description"] = merged["Drug Description"].where(
+                merged["Drug Description"].notna(),
+                description_aligned["Drug Description"],
+            )
+
+    if {"Drug Id", "Official Target Name"}.issubset(targets_df.columns):
+        merged["_globaldata_join_drug_id"] = merged["Drug Id"].map(_normalize_join_key)
+
+        targets_normalized = targets_df.copy()
+        targets_normalized["_globaldata_join_drug_id"] = targets_normalized["Drug Id"].map(
+            _normalize_join_key
+        )
+
+        targets_grouped = (
+            targets_normalized.groupby("_globaldata_join_drug_id", dropna=False)[
+                "Official Target Name"
+            ]
+            .apply(_aggregate_target_names)
+            .reset_index(name="Target")
+        )
+
+        merged = merged.merge(
+            targets_grouped,
+            on="_globaldata_join_drug_id",
+            how="left",
+            suffixes=("", "_from_targets"),
+        )
+
+        if "Target_from_targets" in merged.columns:
+            merged["Target"] = merged["Target_from_targets"]
+            merged = merged.drop(columns=["Target_from_targets"])
+
+        merged = merged.drop(columns=["_globaldata_join_drug_id"])
+
+    return merged
 
 def _normalize_whitespace(value: str) -> str:
     return " ".join(value.split())
