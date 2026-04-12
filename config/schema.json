@@ -196,6 +196,10 @@
 			"on_conflict": "pick_highest_ranked_candidate"
 		}
 	},
+	"cross_source_id_lookup": {
+		"A-101": ["G-500"],
+		"A-200": ["G-900"]
+	},
 	"canonical_validation_rules": {
 		"canonical_record_id": {
 			"errors": ["incorrect_type"]
