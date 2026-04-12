@@ -134,6 +134,73 @@
 			"source_precedence": ["adisinsight", "globaldata"]
 		}
 	},
+	"matching_rules": {
+		"primary_rules": [
+			{
+			"name": "exact_source_id_match",
+			"enabled": true,
+			"conditions": [
+				{
+				"adis_field": "adisinsight_drug_id",
+				"global_field": "globaldata_drug_id",
+				"comparison": "cross_source_id_lookup"
+				}
+			],
+			"match_type": "one_to_one",
+			"confidence": 1.0
+			}
+		],
+		"fallback_rules": [
+			{
+			"name": "exact_drug_name_match",
+			"enabled": true,
+			"conditions": [
+				{
+				"adis_field": "drug_name",
+				"global_field": "drug_name",
+				"comparison": "exact"
+				}
+			],
+			"match_type": "candidate",
+			"confidence": 0.8
+			},
+			{
+			"name": "drug_name_plus_common_name_match",
+			"enabled": true,
+			"conditions": [
+				{
+				"adis_field": "drug_name",
+				"global_field": "drug_name",
+				"comparison": "normalized_exact"
+				},
+				{
+				"adis_field": "common_drug_name",
+				"global_field": "common_drug_name",
+				"comparison": "normalized_overlap"
+				}
+			],
+			"match_type": "candidate",
+			"confidence": 0.9
+			}
+		],
+		"tie_breaking": {
+			"source_precedence": ["adisinsight", "globaldata"],
+			"candidate_sort_order": [
+			"confidence_desc",
+			"matched_conditions_desc",
+			"globaldata_drug_id_asc"
+			]
+		},
+		"duplicate_handling": {
+			"allow_one_to_many": false,
+			"allow_many_to_one": false,
+			"on_conflict": "pick_highest_ranked_candidate"
+		}
+	},
+	"cross_source_id_lookup": {
+		"A-101": ["G-500"],
+		"A-200": ["G-900"]
+	},
 	"canonical_validation_rules": {
 		"canonical_record_id": {
 			"errors": ["incorrect_type"]
