@@ -8,7 +8,33 @@ type UploadResponse = {
     filename: string;
     content_type: string | null;
     size: number;
-    sheets: Array<{
+    processed_sheet_name?: string | null;
+    source?: string;
+    validation_summary?: {
+      total_rows: number;
+      valid_rows: number;
+      invalid_rows: number;
+      required_fields?: string[];
+      failed_columns_counts?: Record<string, number>;
+    };
+    unmapped_source_columns?: string[];
+    invalid_row_numbers?: number[];
+    failed_rows_sample?: Array<{
+      row_number: number;
+      errors: Array<{
+        field: string;
+        error_code: string;
+        message: string;
+        value: unknown;
+        required: boolean;
+      }>;
+    }>;
+    report_files?: {
+      json_filename: string;
+      csv_filename: string;
+    };
+    path?: string;
+    sheets?: Array<{
       sheet_name: string | null;
       status: "accepted" | "rejected";
       errors?: string[];
@@ -42,7 +68,31 @@ type UploadResponse = {
     filename: string;
     content_type: string | null;
     errors: string[];
+    processed_sheet_name?: string | null;
   }>;
+};
+
+type UploadSheetResult = NonNullable<UploadResponse["uploaded_files"][number]["sheets"]>[number];
+
+const getSheetResults = (
+  file: UploadResponse["uploaded_files"][number]
+): UploadSheetResult[] => {
+  if (file.sheets) {
+    return file.sheets;
+  }
+
+  return [
+    {
+      sheet_name: file.processed_sheet_name ?? null,
+      status: "accepted",
+      source: file.source,
+      validation_summary: file.validation_summary,
+      invalid_row_numbers: file.invalid_row_numbers,
+      failed_rows_sample: file.failed_rows_sample,
+      report_files: file.report_files,
+      path: file.path,
+    },
+  ];
 };
 
 export default function Home() {
@@ -317,14 +367,14 @@ export default function Home() {
                                 <td>{formatBytes(file.size)}</td>
                                 <td>
                                   {
-                                    file.sheets.filter(
+                                    getSheetResults(file).filter(
                                       (s) => s.status === "accepted"
                                     ).length
                                   }
                                 </td>
                                 <td>
                                   {
-                                    file.sheets.filter(
+                                    getSheetResults(file).filter(
                                       (s) => s.status === "rejected"
                                     ).length
                                   }
@@ -354,7 +404,12 @@ export default function Home() {
                             {result.rejected_files.map((file) => (
                               <tr key={file.filename}>
                                 <td>{file.filename}</td>
-                                <td>{file.errors.join(" ")}</td>
+                                <td>
+                                  {file.errors.join(" ")}
+                                  {file.processed_sheet_name
+                                    ? ` (sheet: ${file.processed_sheet_name})`
+                                    : ""}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -369,7 +424,7 @@ export default function Home() {
                 {result.uploaded_files.map((file) => (
                   <div key={`details-${file.filename}`} className="block-card">
                     <div className="section-title">
-                      Sheet results for {file.filename}
+                      Results for {file.filename}
                     </div>
                     <div className="table-wrap">
                       <table className="upload-table">
@@ -384,7 +439,7 @@ export default function Home() {
                           </tr>
                         </thead>
                         <tbody>
-                          {file.sheets.map((sheet, idx) => (
+                          {getSheetResults(file).map((sheet, idx) => (
                             <tr key={`${file.filename}-sheet-${idx}`}>
                               <td>{sheet.sheet_name ?? "CSV"}</td>
                               <td>
@@ -453,7 +508,7 @@ export default function Home() {
                       </table>
                     </div>
 
-                    {file.sheets.map((sheet, idx) => (
+                    {getSheetResults(file).map((sheet, idx) => (
                       <div key={`${file.filename}-samples-${idx}`}>
                         {sheet.failed_rows_sample &&
                         sheet.failed_rows_sample.length > 0 ? (
