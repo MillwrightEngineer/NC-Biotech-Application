@@ -7,6 +7,13 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from .schema_mapping import (
+    build_standardized_dataframe,
+    enforce_required_canonical_fields,
+    load_schema as load_schema_from_mapping,
+    merge_standardized_dataframes,
+)
+
 app = FastAPI()
 
 app.add_middleware(
@@ -33,6 +40,12 @@ SUPPORTED_FILE_TYPES = {
             "application/vnd.ms-excel",
         },
     },
+    ".xls": {
+        "mime_types": {
+            "application/vnd.ms-excel",
+            "application/octet-stream",
+        },
+    },
     ".xlsx": {
         "mime_types": {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -49,8 +62,7 @@ def health_check():
 
 def load_schema() -> dict:
     try:
-        import json
-        return json.loads(SCHEMA_PATH.read_text())
+        return load_schema_from_mapping(SCHEMA_PATH)
     except Exception:
         return {}
 
@@ -62,7 +74,7 @@ def validate_file(file: UploadFile):
     extension = Path(file.filename or "").suffix.lower()
 
     if extension not in SUPPORTED_FILE_TYPES:
-        errors.append("Unsupported file extension. Only .csv and .xlsx are allowed.")
+        errors.append("Unsupported file extension. Only .csv, .xls, and .xlsx are allowed.")
         return errors
 
     allowed_mime_types = SUPPORTED_FILE_TYPES[extension]["mime_types"]
@@ -80,7 +92,7 @@ def _read_preview(
 ) -> pd.DataFrame:
     if extension == ".csv":
         return pd.read_csv(BytesIO(contents), header=None, nrows=max_rows)
-    if extension == ".xlsx":
+    if extension in {".xls", ".xlsx"}:
         return pd.read_excel(
             BytesIO(contents), header=None, nrows=max_rows, sheet_name=sheet_name
         )
@@ -114,7 +126,7 @@ def parse_file(
 ) -> pd.DataFrame:
     if extension == ".csv":
         return pd.read_csv(BytesIO(contents), header=header_row)
-    if extension == ".xlsx":
+    if extension in {".xls", ".xlsx"}:
         return pd.read_excel(BytesIO(contents), header=header_row, sheet_name=sheet_name)
     raise ValueError("Unsupported file extension.")
 
@@ -273,6 +285,14 @@ def get_report(report_filename: str):
     return FileResponse(report_path)
 
 
+@app.get("/merged/{merged_filename}")
+def get_merged_dataset(merged_filename: str):
+    merged_path = UPLOAD_DIR / merged_filename
+    if not merged_path.exists():
+        raise HTTPException(status_code=404, detail="Merged dataset not found.")
+    return FileResponse(merged_path)
+
+
 def write_validated_file(extension: str, df: pd.DataFrame, destination: Path):
     if extension == ".csv":
         df.to_csv(destination, index=False)
@@ -281,6 +301,23 @@ def write_validated_file(extension: str, df: pd.DataFrame, destination: Path):
         df.to_excel(destination, index=False)
         return
     raise ValueError("Unsupported file extension.")
+
+
+def resolve_writable_destination(destination: Path) -> Path:
+    if not destination.exists():
+        return destination
+
+    stem = destination.stem
+    suffix = destination.suffix
+    parent = destination.parent
+
+    for counter in range(1, 1000):
+        candidate = parent / f"{stem}__{counter}{suffix}"
+        if not candidate.exists():
+            return candidate
+
+    raise RuntimeError("Unable to find a writable destination filename.")
+
 
 def list_sheet_names(contents: bytes) -> list[str]:
     try:
@@ -293,6 +330,7 @@ def list_sheet_names(contents: bytes) -> list[str]:
 async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     uploaded_files = []
     rejected_files = []
+    standardized_by_source: dict[str, list[pd.DataFrame]] = {}
 
     for file in files:
         contents = await file.read()
@@ -312,9 +350,9 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
         extension = Path(file.filename or "").suffix.lower()
         sheet_names = (
-            list_sheet_names(contents) if extension == ".xlsx" else [None]
+            list_sheet_names(contents) if extension in {".xls", ".xlsx"} else [None]
         )
-        if extension != ".xlsx":
+        if extension not in {".xls", ".xlsx"}:
             sheet_names = [None]
 
         for sheet_name in sheet_names:
@@ -378,18 +416,39 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 )
                 continue
 
-            if extension == ".xlsx":
-                safe_sheet = str(sheet_name).replace(" ", "_")
-                dest_name = (
-                    f"{Path(file.filename or 'dataset').stem}__{safe_sheet}.xlsx"
+            try:
+                standardized_df, _ = build_standardized_dataframe(
+                    valid_df,
+                    source_name,
+                    SCHEMA,
                 )
+                enforce_required_canonical_fields(standardized_df, SCHEMA)
+                standardized_by_source.setdefault(source_name, []).append(standardized_df)
+            except Exception:
+                per_sheet_results.append(
+                    {
+                        "sheet_name": sheet_name,
+                        "status": "rejected",
+                        "errors": [
+                            "Validated rows could not be standardized to the canonical schema."
+                        ],
+                    }
+                )
+                continue
+
+            if extension in {".xls", ".xlsx"}:
+                safe_sheet = str(sheet_name).replace(" ", "_")
+                dest_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}{extension}"
                 report_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}"
             else:
                 safe_sheet = "csv"
                 dest_name = file.filename or "dataset.csv"
                 report_name = Path(file.filename or "dataset").stem
+            output_extension = ".xlsx" if extension == ".xls" else extension
+            if extension == ".xls":
+                dest_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}.xlsx"
             destination = UPLOAD_DIR / dest_name
-            write_validated_file(extension, valid_df, destination)
+            write_validated_file(output_extension, valid_df, destination)
 
             per_sheet_results.append(
                 {
@@ -445,7 +504,34 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
         await file.close()
 
+    unified_dataset = None
+    has_adis = "adisinsight" in standardized_by_source
+    has_globaldata = any(
+        source_name in standardized_by_source
+        for source_name in ("globaldata", "globaldata_multirow")
+    )
+
+    if has_adis and has_globaldata:
+        prepared_sources = {
+            source_name: pd.concat(source_frames, ignore_index=True)
+            for source_name, source_frames in standardized_by_source.items()
+            if source_frames
+        }
+
+        merged_df = merge_standardized_dataframes(prepared_sources, SCHEMA)
+        unified_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.csv")
+        merged_df.to_csv(unified_path, index=False)
+
+        unified_dataset = {
+            "filename": unified_path.name,
+            "path": str(unified_path),
+            "download_url": f"/merged/{unified_path.name}",
+            "record_count": int(merged_df.shape[0]),
+            "sources": list(prepared_sources.keys()),
+        }
+
     return {
         "uploaded_files": uploaded_files,
         "rejected_files": rejected_files,
+        "unified_dataset": unified_dataset,
     }

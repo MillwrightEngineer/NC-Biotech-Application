@@ -1,6 +1,6 @@
 import pandas as pd
 
-from app.backend.app.schema_mapping import (
+from app.schema_mapping import (
     build_standardized_dataframe,
     enforce_required_canonical_fields,
     get_canonical_columns,
@@ -39,8 +39,8 @@ def test_globaldata_multirow_mapping():
     assert standardized.loc[0, "drug_name"] == "WindMed"
     assert standardized.loc[0, "common_drug_name"] == "Wind Generic"
     assert standardized.loc[0, "highest_phase"] == "Phase III"
-    assert standardized.loc[0, "indications"] == "Hypertension"
-    assert standardized.loc[0, "mechanisms_of_action"] == "Inhibitor"
+    assert standardized.loc[0, "indications"] == ["Hypertension"]
+    assert standardized.loc[0, "mechanisms_of_action"] == ["Inhibitor"]
     assert standardized.loc[0, "product_description"] == "Sample description"
 
     assert unmapped == ["Extra Field"]

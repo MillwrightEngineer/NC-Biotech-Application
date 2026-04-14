@@ -43,6 +43,13 @@ type UploadResponse = {
     content_type: string | null;
     errors: string[];
   }>;
+  unified_dataset: null | {
+    filename: string;
+    path: string;
+    download_url: string;
+    record_count: number;
+    sources: string[];
+  };
 };
 
 export default function Home() {
@@ -199,6 +206,7 @@ export default function Home() {
                 ref={inputRef}
                 type="file"
                 multiple
+                accept=".csv,.xls,.xlsx"
                 onChange={handleFileChange}
                 className="file-input"
               />
@@ -231,7 +239,7 @@ export default function Home() {
                     Choose a file or drag &amp; drop it here
                   </div>
                   <div className="drop-subtitle">
-                    CSV or XLSX formats, up to 50MB each
+                    CSV, XLS, or XLSX formats, up to 50MB each
                   </div>
                   <button
                     type="button"
@@ -501,6 +509,24 @@ export default function Home() {
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
+              </div>
+            ) : null}
+
+            {result?.unified_dataset ? (
+              <div className="summary-card">
+                <div className="section-title">Merged Dataset</div>
+                <p className="muted">
+                  {result.unified_dataset.record_count} merged rows from{" "}
+                  {result.unified_dataset.sources.join(", ")}
+                </p>
+                <a
+                  className="report-button"
+                  href={`${backendBaseUrl}${result.unified_dataset.download_url}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Download merged CSV
+                </a>
               </div>
             ) : null}
           </div>
