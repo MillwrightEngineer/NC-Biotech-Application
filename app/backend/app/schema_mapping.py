@@ -123,7 +123,10 @@ def build_standardized_dataframe(
     schema = schema or load_schema()
     normalized_source_name = source_name.strip().lower()
     mapping = get_source_mapping(source_name, schema)
-    source_schema = get_source_schema(source_name, schema)
+    canonical_schema = schema.get("canonical_schema", {})
+    source_schema = schema.get("sources", {}).get(normalized_source_name, {}).get(
+        "source_schema", {}
+    )
     canonical_columns = get_canonical_columns(schema)
 
     standardized = pd.DataFrame(index=df.index)
@@ -139,27 +142,30 @@ def build_standardized_dataframe(
         if source_col not in df.columns:
             continue
 
-        source_series = df[source_col]
-        field_config = source_schema.get(source_col, {})
-        if isinstance(field_config, dict):
-            source_series = source_series.map(
-                lambda value: _normalize_source_field_value(value, field_config)
-            )
+        base_source_series = df[source_col]
+        source_field_config = source_schema.get(source_col, {})
 
         for canonical_col in canonical_targets:
             if canonical_col not in standardized.columns:
                 continue
 
-            canonical_config = schema.get("canonical_schema", {}).get(canonical_col, {})
+            field_config = canonical_schema.get(canonical_col, {})
+            source_series = base_source_series
+
+            if isinstance(field_config, dict) and field_config.get("type") == "list[string]":
+                standardized[canonical_col] = _merge_series_as_lists(
+                    standardized[canonical_col],
+                    source_series,
+                )
+                continue
+
             if (
                 isinstance(field_config, dict)
-                and field_config.get("type") == "list[string]"
-                and isinstance(canonical_config, dict)
-                and canonical_config.get("type") == "string"
+                and field_config.get("type") == "string"
+                and isinstance(source_field_config, dict)
+                and source_field_config.get("type") == "list[string]"
             ):
-                source_values = source_series.map(_extract_first_list_item)
-            else:
-                source_values = source_series
+                source_series = source_series.map(_extract_first_list_item)
 
             existing = standardized[canonical_col]
             standardized[canonical_col] = existing.where(existing.notna(), source_values)
@@ -674,307 +680,6 @@ def _is_effectively_empty(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip() == ""
     return False
-
-
-def merge_standardized_dataframes(
-    standardized_by_source: dict[str, pd.DataFrame],
-    schema: dict[str, Any] | None = None,
-) -> pd.DataFrame:
-    schema = schema or load_schema()
-    canonical_columns = get_canonical_columns(schema)
-    merge_rules = get_merge_rules(schema)
-    matching_rules = get_matching_rules(schema)
-
-    frames: list[pd.DataFrame] = []
-    source_order = list(standardized_by_source.keys())
-
-    for source_name, df in standardized_by_source.items():
-        prepared = df.copy()
-
-        for canonical_col in canonical_columns:
-            if canonical_col not in prepared.columns:
-                prepared[canonical_col] = pd.Series(
-                    [pd.NA] * len(prepared),
-                    index=prepared.index,
-                    dtype="object",
-                )
-
-        prepared["__source_name"] = source_name
-        prepared["__source_row_index"] = range(len(prepared))
-        prepared["__match_key"] = prepared.apply(
-            lambda row: _build_match_key(row, source_name, matching_rules),
-            axis=1,
-        )
-        frames.append(prepared[canonical_columns + ["__source_name", "__source_row_index", "__match_key"]])
-
-    if not frames:
-        return pd.DataFrame(columns=canonical_columns)
-
-    combined = pd.concat(frames, ignore_index=True)
-
-    unmatched_mask = combined["__match_key"].isna()
-    if unmatched_mask.any():
-        combined.loc[unmatched_mask, "__match_key"] = combined.loc[unmatched_mask].apply(
-            lambda row: f"unmatched::{row['__source_name']}::{row['__source_row_index']}",
-            axis=1,
-        )
-
-    merged_rows = []
-    for _, group in combined.groupby("__match_key", sort=False, dropna=False):
-        merged_row = _merge_group(group, canonical_columns, merge_rules, source_order)
-        merged_rows.append(merged_row)
-
-    merged_df = pd.DataFrame(merged_rows, columns=canonical_columns)
-
-    if "canonical_record_id" in merged_df.columns:
-        merged_df["canonical_record_id"] = [
-            f"canonical-{index + 1}" for index in range(len(merged_df))
-        ]
-
-    return merged_df
-
-
-def _build_match_key(
-    row: pd.Series,
-    source_name: str,
-    matching_rules: list[dict[str, Any]],
-) -> Any:
-    for rule in matching_rules:
-        if not isinstance(rule, dict):
-            continue
-
-        rule_sources = rule.get("sources")
-        if isinstance(rule_sources, list) and source_name not in rule_sources:
-            continue
-
-        fields = rule.get("fields", [])
-        values = []
-        for field in fields:
-            normalized = _normalize_match_value(row.get(field, pd.NA))
-            if normalized is None:
-                values = []
-                break
-            values.append(normalized)
-
-        if values:
-            return "|".join(values)
-
-    return pd.NA
-
-
-def _merge_group(
-    group: pd.DataFrame,
-    canonical_columns: list[str],
-    merge_rules: dict[str, dict[str, Any]],
-    source_order: list[str],
-) -> dict[str, Any]:
-    merged: dict[str, Any] = {}
-
-    for canonical_col in canonical_columns:
-        if canonical_col == "canonical_record_id":
-            merged[canonical_col] = pd.NA
-            continue
-
-        field_rule = merge_rules.get(canonical_col, {})
-        precedence = field_rule.get("source_precedence", source_order)
-        merge_lists = bool(field_rule.get("merge_lists"))
-
-        ordered_group = _order_group_by_precedence(group, precedence)
-        sample_value = _first_non_empty_series_value(ordered_group[canonical_col])
-
-        if _is_list_like_value(sample_value) or merge_lists:
-            merged[canonical_col] = _merge_list_field(ordered_group[canonical_col], precedence)
-        else:
-            merged[canonical_col] = _pick_first_scalar_value(ordered_group[canonical_col], precedence)
-
-    return merged
-
-
-def _order_group_by_precedence(group: pd.DataFrame, precedence: list[str]) -> pd.DataFrame:
-    precedence_map = {source: index for index, source in enumerate(precedence)}
-    ordered = group.copy()
-    ordered["__precedence_rank"] = ordered["__source_name"].map(
-        lambda source: precedence_map.get(source, len(precedence_map))
-    )
-    ordered = ordered.sort_values(["__precedence_rank", "__source_row_index"], kind="stable")
-    return ordered.drop(columns="__precedence_rank")
-
-
-def _pick_first_scalar_value(series: pd.Series, precedence: list[str]) -> Any:
-    for value in series.tolist():
-        if not _is_effectively_empty(value):
-            return value
-    return pd.NA
-
-
-def _merge_list_field(series: pd.Series, precedence: list[str]) -> Any:
-    items: list[str] = []
-    seen: set[str] = set()
-
-    for value in series.tolist():
-        for normalized_item in _coerce_list_items(value):
-            key = normalized_item.lower()
-            if key in seen:
-                continue
-            seen.add(key)
-            items.append(normalized_item)
-
-    return items if items else pd.NA
-
-
-def _coerce_list_items(value: Any) -> list[str]:
-    if _is_effectively_empty(value):
-        return []
-    if isinstance(value, list):
-        return [str(item) for item in value if not _is_effectively_empty(item)]
-    return [str(value)]
-
-
-def _first_non_empty_series_value(series: pd.Series) -> Any:
-    for value in series.tolist():
-        if not _is_effectively_empty(value):
-            return value
-    return pd.NA
-
-
-def _normalize_match_value(value: Any) -> str | None:
-    if _is_effectively_empty(value):
-        return None
-
-    if isinstance(value, list):
-        parts = [str(item).strip().lower() for item in value if not _is_effectively_empty(item)]
-        return "|".join(parts) if parts else None
-
-    return " ".join(str(value).strip().lower().split())
-
-
-def _is_effectively_empty(value: Any) -> bool:
-    if isinstance(value, list):
-        return len(value) == 0
-    return bool(pd.isna(value)) or (isinstance(value, str) and value.strip() == "")
-
-
-def _is_list_like_value(value: Any) -> bool:
-    return isinstance(value, list)
-
-
-def _extract_first_list_item(value: Any) -> Any:
-    if _is_effectively_empty(value):
-        return pd.NA
-    if isinstance(value, list):
-        return value[0] if value else pd.NA
-    return value
-
-
-def _normalize_source_field_value(value: Any, field_config: dict[str, Any]) -> Any:
-    field_type = field_config.get("type")
-
-    if field_type == "string":
-        normalized = _normalize_string_value(value)
-        accepted_formats = field_config.get("accepted_formats")
-        normalized_format = field_config.get("normalized_format")
-
-        if accepted_formats and normalized_format:
-            return _normalize_date_string_value(normalized, normalized_format)
-
-        return normalized
-
-    if field_type == "enum":
-        return _normalize_enum_to_allowed_values(value, field_config)
-
-    if field_type == "list[string]":
-        return _normalize_list_value(value)
-
-    return _normalize_string_value(value)
-
-
-def _normalize_string_value(value: Any) -> Any:
-    if _is_effectively_empty(value):
-        return pd.NA
-
-    text = " ".join(str(value).strip().split())
-    return text if text else pd.NA
-
-
-def _normalize_enum_to_allowed_values(value: Any, field_config: dict[str, Any]) -> Any:
-    normalized_value = _normalize_string_value(value)
-    if pd.isna(normalized_value):
-        return pd.NA
-
-    allowed_values = field_config.get("allowed_values", [])
-    if not allowed_values:
-        return normalized_value
-
-    for allowed in allowed_values:
-        if _normalize_enum_key(str(allowed)) == _normalize_enum_key(str(normalized_value)):
-            return allowed
-
-    return pd.NA
-
-
-def _normalize_enum_key(value: str) -> str:
-    return " ".join(value.strip().lower().replace("-", " ").split())
-
-
-def _normalize_date_string_value(value: Any, normalized_format: str) -> Any:
-    normalized_value = _normalize_string_value(value)
-    if pd.isna(normalized_value):
-        return pd.NA
-
-    try:
-        parsed = pd.to_datetime(normalized_value, errors="raise", dayfirst=False)
-    except Exception:
-        try:
-            parsed = pd.to_datetime(normalized_value, errors="raise", dayfirst=True)
-        except Exception:
-            return pd.NA
-
-    date_format_map = {
-        "YYYY-MM-DD": "%Y-%m-%d",
-        "YYYY/MM/DD": "%Y/%m/%d",
-    }
-    strftime_format = date_format_map.get(normalized_format, "%Y-%m-%d")
-    return parsed.strftime(strftime_format)
-
-
-def _split_list_string(value: str) -> list[str]:
-    separators = [";", "|", ","]
-    for separator in separators:
-        if separator in value:
-            return [part.strip() for part in value.split(separator)]
-    return [value.strip()]
-
-
-def _normalize_list_value(value: Any) -> Any:
-    if isinstance(value, list):
-        raw_items = value
-    elif isinstance(value, tuple) or isinstance(value, set):
-        raw_items = list(value)
-    elif _is_effectively_empty(value):
-        return pd.NA
-    else:
-        text = _normalize_string_value(value)
-        if pd.isna(text):
-            return pd.NA
-        raw_items = _split_list_string(str(text))
-
-    normalized_items: list[str] = []
-    seen: set[str] = set()
-
-    for item in raw_items:
-        candidate = _normalize_string_value(item)
-        if pd.isna(candidate):
-            continue
-
-        candidate_str = str(candidate)
-        dedupe_key = candidate_str.lower()
-        if dedupe_key in seen:
-            continue
-
-        seen.add(dedupe_key)
-        normalized_items.append(candidate_str)
-
-    return normalized_items if normalized_items else pd.NA
 
 
 if __name__ == "__main__":

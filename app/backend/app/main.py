@@ -8,10 +8,9 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .schema_mapping import (
-    build_standardized_dataframe,
-    enforce_required_canonical_fields,
-    load_schema as load_schema_from_mapping,
-    merge_standardized_dataframes,
+    build_normalized_source_dataframe,
+    enforce_required_source_fields,
+    build_globaldata_multirow_dataframe,
 )
 
 app = FastAPI()
@@ -372,106 +371,47 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             continue
 
         extension = Path(file.filename or "").suffix.lower()
-        sheet_names = (
-            list_sheet_names(contents) if extension in {".xls", ".xlsx"} else [None]
-        )
-        if extension not in {".xls", ".xlsx"}:
-            sheet_names = [None]
+        sheet_name = choose_sheet_name(list_sheet_names(contents)) if extension == ".xlsx" else None
 
-        for sheet_name in sheet_names:
-            try:
-                preview_df = _read_preview(extension, contents, sheet_name=sheet_name)
-                header_source, header_row = detect_header_row(
-                    preview_df, required_fields_map()
-                )
+        try:
+            preview_df = _read_preview(extension, contents, sheet_name=sheet_name)
+            _, header_row = detect_header_row(
+                preview_df, required_fields_map()
+            )
+            
+            if extension == ".xlsx":
+                try:
+                    # Try multi-sheet GlobalData path first
+                    basic_df, description_df, targets_df = read_globaldata_multirow_sheets(contents)
+
+                    df = build_globaldata_multirow_dataframe(
+                        basic_df,
+                        description_df,
+                        targets_df,
+                    )
+
+                    sheet_name = "Basic Drug Information"
+                except Exception:
+                    # fallback to normal single-sheet behavior
+                    df = parse_file(
+                        extension, contents, header_row=header_row, sheet_name=sheet_name
+                    )
+            else:
                 df = parse_file(
                     extension, contents, header_row=header_row, sheet_name=sheet_name
                 )
-            except Exception:
-                per_sheet_results.append(
-                    {
-                        "sheet_name": sheet_name,
-                        "status": "rejected",
-                        "errors": [
-                            "File could not be parsed. The file may be corrupted or unreadable."
-                        ],
-                    }
-                )
-                continue
-
-            source_name, required_fields = detect_source_and_required_fields(df)
-            if source_name is None:
-                expected = required_fields_map()
-                expected_str = "; ".join(
-                    f"{k}: {', '.join(v)}" for k, v in expected.items() if v
-                )
-                per_sheet_results.append(
-                    {
-                        "sheet_name": sheet_name,
-                        "status": "rejected",
-                        "errors": [
-                            "Missing required columns for any known source schema.",
-                            f"Expected required columns by source: {expected_str}",
-                        ],
-                    }
-                )
-                continue
-
-            (
-                valid_df,
-                invalid_row_numbers,
-                failed_rows_sample,
-                passed_rows_sample,
-                failed_column_counts,
-                failed_rows_full,
-            ) = validate_rows(df, required_fields)
-            total_rows = int(df.shape[0])
-            valid_rows = int(valid_df.shape[0])
-            invalid_rows = total_rows - valid_rows
-
-            if valid_rows == 0:
-                per_sheet_results.append(
-                    {
-                        "sheet_name": sheet_name,
-                        "status": "rejected",
-                        "errors": ["No valid rows after required-field validation."],
-                    }
-                )
-                continue
-
-            try:
-                standardized_df, _ = build_standardized_dataframe(
-                    valid_df,
-                    source_name,
-                    SCHEMA,
-                )
-                enforce_required_canonical_fields(standardized_df, SCHEMA)
-                standardized_by_source.setdefault(source_name, []).append(standardized_df)
-            except Exception:
-                per_sheet_results.append(
-                    {
-                        "sheet_name": sheet_name,
-                        "status": "rejected",
-                        "errors": [
-                            "Validated rows could not be standardized to the canonical schema."
-                        ],
-                    }
-                )
-                continue
-
-            if extension in {".xls", ".xlsx"}:
-                safe_sheet = str(sheet_name).replace(" ", "_")
-                dest_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}{extension}"
-                report_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}"
-            else:
-                safe_sheet = "csv"
-                dest_name = file.filename or "dataset.csv"
-                report_name = Path(file.filename or "dataset").stem
-            output_extension = ".xlsx" if extension == ".xls" else extension
-            if extension == ".xls":
-                dest_name = f"{Path(file.filename or 'dataset').stem}__{safe_sheet}.xlsx"
-            destination = UPLOAD_DIR / dest_name
-            write_validated_file(output_extension, valid_df, destination)
+        except Exception:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": [
+                        "File could not be parsed. The file may be corrupted or unreadable."
+                    ],
+                }
+            )
+            await file.close()
+            continue
 
         source_name, required_fields = detect_source_and_required_fields(df)
         if source_name is None:
