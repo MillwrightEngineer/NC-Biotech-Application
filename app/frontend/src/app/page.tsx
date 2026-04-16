@@ -29,40 +29,15 @@ type UploadResponse = {
         required: boolean;
       }>;
     }>;
+    passed_rows_sample?: Array<{
+      row_number: number;
+      passed_fields: string[];
+    }>;
     report_files?: {
       json_filename: string;
       csv_filename: string;
     };
     path?: string;
-    sheets?: Array<{
-      sheet_name: string | null;
-      status: "accepted" | "rejected";
-      errors?: string[];
-      source?: string;
-      validation_summary?: {
-        total_rows: number;
-        valid_rows: number;
-        invalid_rows: number;
-        required_fields?: string[];
-        failed_columns_counts?: Record<string, number>;
-      };
-      invalid_row_numbers?: number[];
-      failed_rows_sample?: Array<{
-        row_number: number;
-        errors: Array<{
-          field: string;
-          error_code: string;
-          message: string;
-          value: unknown;
-          required: boolean;
-        }>;
-      }>;
-      report_files?: {
-        json_filename: string;
-        csv_filename: string;
-      };
-      path?: string;
-    }>;
   }>;
   rejected_files: Array<{
     filename: string;
@@ -70,29 +45,13 @@ type UploadResponse = {
     errors: string[];
     processed_sheet_name?: string | null;
   }>;
-};
-
-type UploadSheetResult = NonNullable<UploadResponse["uploaded_files"][number]["sheets"]>[number];
-
-const getSheetResults = (
-  file: UploadResponse["uploaded_files"][number]
-): UploadSheetResult[] => {
-  if (file.sheets) {
-    return file.sheets;
-  }
-
-  return [
-    {
-      sheet_name: file.processed_sheet_name ?? null,
-      status: "accepted",
-      source: file.source,
-      validation_summary: file.validation_summary,
-      invalid_row_numbers: file.invalid_row_numbers,
-      failed_rows_sample: file.failed_rows_sample,
-      report_files: file.report_files,
-      path: file.path,
-    },
-  ];
+  unified_dataset: null | {
+    filename: string;
+    path: string;
+    download_url: string;
+    record_count: number;
+    sources: string[];
+  };
 };
 
 export default function Home() {
@@ -249,6 +208,7 @@ export default function Home() {
                 ref={inputRef}
                 type="file"
                 multiple
+                accept=".csv,.xls,.xlsx"
                 onChange={handleFileChange}
                 className="file-input"
               />
@@ -281,7 +241,7 @@ export default function Home() {
                     Choose a file or drag &amp; drop it here
                   </div>
                   <div className="drop-subtitle">
-                    CSV or XLSX formats, up to 50MB each
+                    CSV, XLS, or XLSX formats, up to 50MB each
                   </div>
                   <button
                     type="button"
@@ -355,29 +315,57 @@ export default function Home() {
                           <thead>
                             <tr>
                               <th>File</th>
-                              <th>Size</th>
-                              <th>Accepted sheets</th>
-                              <th>Rejected sheets</th>
+                              <th>Source</th>
+                              <th>Sheet</th>
+                              <th>Rows</th>
+                              <th>Invalid rows</th>
+                              <th>Report</th>
                             </tr>
                           </thead>
                           <tbody>
                             {result.uploaded_files.map((file) => (
                               <tr key={file.filename}>
                                 <td>{file.filename}</td>
-                                <td>{formatBytes(file.size)}</td>
                                 <td>
-                                  {
-                                    getSheetResults(file).filter(
-                                      (s) => s.status === "accepted"
-                                    ).length
-                                  }
+                                  {file.source ?? "—"}
                                 </td>
                                 <td>
-                                  {
-                                    getSheetResults(file).filter(
-                                      (s) => s.status === "rejected"
-                                    ).length
-                                  }
+                                  {file.processed_sheet_name ?? "CSV"}
+                                </td>
+                                <td>
+                                  {file.validation_summary
+                                    ? `${file.validation_summary.valid_rows} / ${file.validation_summary.invalid_rows} / ${file.validation_summary.total_rows}`
+                                    : "—"}
+                                </td>
+                                <td>
+                                  {file.invalid_row_numbers &&
+                                  file.invalid_row_numbers.length > 0
+                                    ? file.invalid_row_numbers.join(", ")
+                                    : "—"}
+                                </td>
+                                <td>
+                                  {file.report_files ? (
+                                    <div className="report-buttons">
+                                      <a
+                                        className="report-button"
+                                        href={`${backendBaseUrl}/reports/${file.report_files.json_filename}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        JSON
+                                      </a>
+                                      <a
+                                        className="report-button"
+                                        href={`${backendBaseUrl}/reports/${file.report_files.csv_filename}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        CSV
+                                      </a>
+                                    </div>
+                                  ) : (
+                                    "—"
+                                  )}
                                 </td>
                               </tr>
                             ))}
@@ -424,122 +412,78 @@ export default function Home() {
                 {result.uploaded_files.map((file) => (
                   <div key={`details-${file.filename}`} className="block-card">
                     <div className="section-title">
-                      Results for {file.filename}
+                      Validation details for {file.filename}
                     </div>
                     <div className="table-wrap">
                       <table className="upload-table">
-                        <thead>
-                          <tr>
-                            <th>Sheet</th>
-                            <th>Status</th>
-                            <th>Rows (valid/invalid/total)</th>
-                            <th>Top failed columns</th>
-                            <th>Invalid rows</th>
-                            <th>Report</th>
-                          </tr>
-                        </thead>
                         <tbody>
-                          {getSheetResults(file).map((sheet, idx) => (
-                            <tr key={`${file.filename}-sheet-${idx}`}>
-                              <td>{sheet.sheet_name ?? "CSV"}</td>
-                              <td>
-                                <span
-                                  className={`status-pill ${
-                                    sheet.status === "accepted"
-                                      ? "status-accepted"
-                                      : "status-rejected"
-                                  }`}
-                                >
-                                  {sheet.status}
-                                </span>
-                              </td>
-                              <td>
-                                {sheet.validation_summary
-                                  ? `${sheet.validation_summary.valid_rows} / ${sheet.validation_summary.invalid_rows} / ${sheet.validation_summary.total_rows}`
-                                  : "—"}
-                              </td>
-                              <td>
-                                {sheet.validation_summary?.failed_columns_counts
-                                  ? Object.entries(
-                                      sheet.validation_summary
-                                        .failed_columns_counts
-                                    )
-                                      .sort((a, b) => b[1] - a[1])
-                                      .map(
-                                        ([field, count]) =>
-                                          `${field} (${count})`
-                                      )
-                                      .join(", ")
-                                  : "—"}
-                              </td>
-                              <td>
-                                {sheet.invalid_row_numbers &&
-                                sheet.invalid_row_numbers.length > 0
-                                  ? sheet.invalid_row_numbers.join(", ")
-                                  : "—"}
-                              </td>
-                              <td>
-                                {sheet.report_files ? (
-                                  <div className="report-buttons">
-                                    <a
-                                      className="report-button"
-                                      href={`${backendBaseUrl}/reports/${sheet.report_files.json_filename}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      JSON
-                                    </a>
-                                    <a
-                                      className="report-button"
-                                      href={`${backendBaseUrl}/reports/${sheet.report_files.csv_filename}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      CSV
-                                    </a>
-                                  </div>
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                            </tr>
-                          ))}
+                          <tr>
+                            <th>File size</th>
+                            <td>{formatBytes(file.size)}</td>
+                          </tr>
+                          <tr>
+                            <th>Processed sheet</th>
+                            <td>{file.processed_sheet_name ?? "CSV"}</td>
+                          </tr>
+                          <tr>
+                            <th>Top failed columns</th>
+                            <td>
+                              {file.validation_summary?.failed_columns_counts
+                                ? Object.entries(
+                                    file.validation_summary.failed_columns_counts
+                                  )
+                                    .sort((a, b) => b[1] - a[1])
+                                    .map(([field, count]) => `${field} (${count})`)
+                                    .join(", ")
+                                : "—"}
+                            </td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
 
-                    {getSheetResults(file).map((sheet, idx) => (
-                      <div key={`${file.filename}-samples-${idx}`}>
-                        {sheet.failed_rows_sample &&
-                        sheet.failed_rows_sample.length > 0 ? (
-                          <details className="block-card subtle">
-                            <summary>
-                              Failed rows for {file.filename} /{" "}
-                              {sheet.sheet_name ?? "CSV"} (top 50)
-                            </summary>
-                            <ul className="file-list">
-                              {sheet.failed_rows_sample.map((row) => (
-                                <li
-                                  key={`row-${file.filename}-${sheet.sheet_name}-${row.row_number}`}
-                                >
-                                  Row {row.row_number}: {row.errors
-                                    .map(
-                                      (err) =>
-                                        `${err.field} - ${err.message}${
-                                          err.value !== null &&
-                                          err.value !== undefined
-                                            ? ` (value: ${String(err.value)})`
-                                            : ""
-                                        }`
-                                    )
-                                    .join("; ")}
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        ) : null}
-                      </div>
-                    ))}
+                    {file.failed_rows_sample &&
+                    file.failed_rows_sample.length > 0 ? (
+                      <details className="block-card subtle">
+                        <summary>
+                          Failed rows for {file.filename} (top 50)
+                        </summary>
+                        <ul className="file-list">
+                          {file.failed_rows_sample.map((row) => (
+                            <li key={`row-${file.filename}-${row.row_number}`}>
+                              Row {row.row_number}:{" "}
+                              {row.errors
+                                .map(
+                                  (err) =>
+                                    `${err.field} - ${err.message}${
+                                      err.value !== null &&
+                                      err.value !== undefined
+                                        ? ` (value: ${String(err.value)})`
+                                        : ""
+                                    }`
+                                )
+                                .join("; ")}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+
+                    {file.passed_rows_sample &&
+                    file.passed_rows_sample.length > 0 ? (
+                      <details className="block-card subtle">
+                        <summary>
+                          Passed rows for {file.filename} (top 50)
+                        </summary>
+                        <ul className="file-list">
+                          {file.passed_rows_sample.map((row) => (
+                            <li key={`passed-${file.filename}-${row.row_number}`}>
+                              Row {row.row_number}: {row.passed_fields.join(", ")}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -556,6 +500,24 @@ export default function Home() {
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
+              </div>
+            ) : null}
+
+            {result?.unified_dataset ? (
+              <div className="summary-card">
+                <div className="section-title">Merged Dataset</div>
+                <p className="muted">
+                  {result.unified_dataset.record_count} merged rows from{" "}
+                  {result.unified_dataset.sources.join(", ")}
+                </p>
+                <a
+                  className="report-button"
+                  href={`${backendBaseUrl}${result.unified_dataset.download_url}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Download merged CSV
+                </a>
               </div>
             ) : null}
           </div>

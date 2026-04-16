@@ -51,15 +51,20 @@
 				"Marketed",
 				"Launched",
 				"Phase 0",
+				"Phase I",
+				"Phase I/II",
+				"Phase II",
+				"Phase II/III",
+				"Phase III",
+				"IND Filed",
+				"CTA Filed",
+				"Registered",
+				"Clinical Phase Unknown",
 				"Phase 1",
 				"Phase 1/2",
 				"Phase 2",
 				"Phase 2/3",
-				"Phase 3",
-				"IND Filed",
-				"CTA Filed",
-				"Registered",
-				"Clinical Phase Unknown"
+				"Phase 3"
 			]
 		},
 		"indication_phases": {
@@ -111,95 +116,119 @@
 			"message": "At least one source drug Id must be present."
 		}
 	],
+	"matching_rules": [
+		{
+			"name": "drug_name",
+			"sources": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"fields": ["drug_name"]
+		},
+		{
+			"name": "common_drug_name",
+			"sources": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"fields": ["common_drug_name"]
+		}
+	],
 	"merge_rules": {
 		"drug_name": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"]
 		},
 		"common_drug_name": {
-			"source_precedence": ["globaldata", "adisinsight"]
+			"source_precedence": ["globaldata", "globaldata_multirow", "adisinsight"]
 		},
 		"highest_phase": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"]
 		},
 		"indications": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
 		},
 		"mechanisms_of_action": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
 		},
 		"route_of_admin": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
 		},
 		"target_names": {
-			"source_precedence": ["adisinsight", "globaldata"]
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
+		},
+		"company_roles": {
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
+		},
+		"therapeutic_activity": {
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
+		},
+		"indication_phases": {
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
 		}
 	},
-	"matching_rules": {
+	"cross_source_id_lookup": {
+		"A-101": ["G-500"],
+		"A-200": ["G-900"]
+	},
+	"record_matching_rules": {
 		"primary_rules": [
 			{
-			"name": "exact_source_id_match",
-			"enabled": true,
-			"conditions": [
-				{
-				"adis_field": "adisinsight_drug_id",
-				"global_field": "globaldata_drug_id",
-				"comparison": "cross_source_id_lookup"
-				}
-			],
-			"match_type": "one_to_one",
-			"confidence": 1.0
+				"name": "exact_source_id_match",
+				"enabled": true,
+				"conditions": [
+					{
+						"adis_field": "adisinsight_drug_id",
+						"global_field": "globaldata_drug_id",
+						"comparison": "cross_source_id_lookup"
+					}
+				],
+				"match_type": "one_to_one",
+				"confidence": 1.0
 			}
 		],
 		"fallback_rules": [
 			{
-			"name": "exact_drug_name_match",
-			"enabled": true,
-			"conditions": [
-				{
-				"adis_field": "drug_name",
-				"global_field": "drug_name",
-				"comparison": "exact"
-				}
-			],
-			"match_type": "candidate",
-			"confidence": 0.8
+				"name": "exact_drug_name_match",
+				"enabled": true,
+				"conditions": [
+					{
+						"adis_field": "drug_name",
+						"global_field": "drug_name",
+						"comparison": "exact"
+					}
+				],
+				"match_type": "candidate",
+				"confidence": 0.8
 			},
 			{
-			"name": "drug_name_plus_common_name_match",
-			"enabled": true,
-			"conditions": [
-				{
-				"adis_field": "drug_name",
-				"global_field": "drug_name",
-				"comparison": "normalized_exact"
-				},
-				{
-				"adis_field": "common_drug_name",
-				"global_field": "common_drug_name",
-				"comparison": "normalized_overlap"
-				}
-			],
-			"match_type": "candidate",
-			"confidence": 0.9
+				"name": "drug_name_plus_common_name_match",
+				"enabled": true,
+				"conditions": [
+					{
+						"adis_field": "drug_name",
+						"global_field": "drug_name",
+						"comparison": "normalized_exact"
+					},
+					{
+						"adis_field": "common_drug_name",
+						"global_field": "common_drug_name",
+						"comparison": "normalized_overlap"
+					}
+				],
+				"match_type": "candidate",
+				"confidence": 0.9
 			}
 		],
 		"tie_breaking": {
 			"source_precedence": ["adisinsight", "globaldata"],
-			"candidate_sort_order": [
-			"confidence_desc",
-			"matched_conditions_desc",
-			"globaldata_drug_id_asc"
-			]
+			"candidate_sort_order": ["confidence_desc", "matched_conditions_desc", "globaldata_drug_id_asc"]
 		},
 		"duplicate_handling": {
 			"allow_one_to_many": false,
 			"allow_many_to_one": false,
 			"on_conflict": "pick_highest_ranked_candidate"
 		}
-	},
-	"cross_source_id_lookup": {
-		"A-101": ["G-500"],
-		"A-200": ["G-900"]
 	},
 	"canonical_validation_rules": {
 		"canonical_record_id": {
@@ -334,7 +363,7 @@
 		        "Synonyms/Brand Names": {
 		          "errors": ["incorrect_type"]
 		        },
-		        "Last Significant Update": {
+		        "Last Significant Update Date": {
 		          "errors": ["incorrect_type", "invalid_date"]
 		        },
 		        "Targets": {

@@ -5,7 +5,7 @@ from typing import Any
 
 import pandas as pd
 
-from app.backend.app.schema_mapping import load_schema
+from app.schema_mapping import load_schema
 
 
 @dataclass
@@ -68,7 +68,7 @@ def values_match(
 
 def get_matching_rules(schema: dict[str, Any] | None = None) -> dict[str, Any]:
     schema = schema or load_schema()
-    return schema.get("matching_rules", {})
+    return schema.get("record_matching_rules", {})
 
 
 def evaluate_rule(
