@@ -1,7 +1,7 @@
 import pandas as pd
 
-from app.backend.app.record_matching import resolve_matches
-from app.backend.app.schema_mapping import load_schema
+from app.record_matching import resolve_matches
+from app.schema_mapping import load_schema
 
 
 def test_exact_drug_name_match():

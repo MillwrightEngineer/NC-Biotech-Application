@@ -25,7 +25,7 @@ def test_adisinsight_normalization_rules():
             "Route Of Administration": [" Oral ; oral "],
             "Therapeutic Class (WHO)": [" Oncology "],
             "Synonyms/Brand Names": [" Sample Alias "],
-            "Last Significant Update": ["03/14/2024"],
+            "Last Significant Update Date": ["03/14/2024"],
             "Targets": [" EGFR | VEGF "],
             "Extra Column": ["ignore me"],
         }
