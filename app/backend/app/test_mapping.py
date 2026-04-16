@@ -28,7 +28,7 @@ def test_adisinsight_source_normalization_keeps_source_schema_shape():
             "Drug Name": ["  Test   Drug "],
             "Highest Development Phase": [" phase ii "],
             "Indication": ["Cancer ; Solid Tumor ; cancer"],
-                "Last Significant Update": ["03/14/2024"],
+            "Last Significant Update Date": ["03/14/2024"],
             "Extra Column": ["ignore me"],
         }
     )
@@ -46,7 +46,7 @@ def test_adisinsight_source_normalization_keeps_source_schema_shape():
     assert normalized.loc[0, "Drug Name"] == "Test Drug"
     assert normalized.loc[0, "Highest Development Phase"] == "Phase II"
     assert normalized.loc[0, "Indication"] == ["Cancer", "Solid Tumor"]
-    assert normalized.loc[0, "Last Significant Update"] == "2024/03/14"
+    assert normalized.loc[0, "Last Significant Update Date"] == "2024/03/14"
     assert unmapped == ["Extra Column"]
     assert get_required_source_fields("adisinsight", schema) == ["Drug ID", "Drug Name"]
     enforce_required_source_fields(normalized, "adisinsight", schema)

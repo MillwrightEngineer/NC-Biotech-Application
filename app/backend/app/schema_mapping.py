@@ -68,20 +68,6 @@ def get_canonical_columns(schema: dict[str, Any]) -> list[str]:
     return list(schema.get("canonical_schema", {}).keys())
 
 
-def get_source_schema(source_name: str, schema: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    normalized = source_name.strip().lower()
-    sources = schema.get("sources", {})
-
-    if normalized not in sources:
-        supported = ", ".join(sorted(sources))
-        raise UnsupportedSourceError(
-            f"Unsupported source '{source_name}'. Supported sources: {supported}"
-        )
-
-    source_schema = sources[normalized].get("source_schema", {})
-    return source_schema if isinstance(source_schema, dict) else {}
-
-
 def get_merge_rules(schema: dict[str, Any]) -> dict[str, dict[str, Any]]:
     merge_rules = schema.get("merge_rules", {})
     return merge_rules if isinstance(merge_rules, dict) else {}
@@ -692,7 +678,6 @@ def _is_effectively_empty(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip() == ""
     return False
-
 
 def merge_standardized_dataframes(
     standardized_by_source: dict[str, pd.DataFrame],

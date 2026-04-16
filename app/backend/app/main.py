@@ -362,7 +362,6 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     for file in files:
         contents = await file.read()
         errors = validate_file(file)
-        per_sheet_results = []
 
         if errors:
             rejected_files.append(

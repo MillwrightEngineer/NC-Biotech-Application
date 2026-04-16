@@ -17,6 +17,7 @@ type UploadResponse = {
       required_fields?: string[];
       failed_columns_counts?: Record<string, number>;
     };
+    unmapped_source_columns?: string[];
     invalid_row_numbers?: number[];
     failed_rows_sample?: Array<{
       row_number: number;
@@ -42,6 +43,7 @@ type UploadResponse = {
     filename: string;
     content_type: string | null;
     errors: string[];
+    processed_sheet_name?: string | null;
   }>;
   unified_dataset: null | {
     filename: string;
@@ -390,7 +392,12 @@ export default function Home() {
                             {result.rejected_files.map((file) => (
                               <tr key={file.filename}>
                                 <td>{file.filename}</td>
-                                <td>{file.errors.join(" ")}</td>
+                                <td>
+                                  {file.errors.join(" ")}
+                                  {file.processed_sheet_name
+                                    ? ` (sheet: ${file.processed_sheet_name})`
+                                    : ""}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
