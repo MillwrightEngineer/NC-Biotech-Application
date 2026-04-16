@@ -50,15 +50,20 @@
 				"Pre-clinical",
 				"Launched",
 				"Phase 0",
+				"Phase I",
+				"Phase I/II",
+				"Phase II",
+				"Phase II/III",
+				"Phase III",
+				"IND Filed",
+				"CTA Filed",
+				"Registered",
+				"Clinical Phase Unknown",
 				"Phase 1",
 				"Phase 1/2",
 				"Phase 2",
 				"Phase 2/3",
-				"Phase 3",
-				"IND Filed",
-				"CTA Filed",
-				"Registered",
-				"Clinical Phase Unknown"
+				"Phase 3"
 			]
 		},
 		"indication_phases": {

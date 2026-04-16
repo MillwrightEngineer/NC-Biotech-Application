@@ -152,6 +152,18 @@ def build_standardized_dataframe(
             field_config = canonical_schema.get(canonical_col, {})
             source_series = base_source_series
 
+            if (
+                isinstance(source_field_config, dict)
+                and source_field_config.get("normalized_format")
+                and source_field_config.get("accepted_formats")
+            ):
+                nf = source_field_config["normalized_format"]
+                source_series = source_series.map(
+                    lambda v, fmt=nf: _normalize_date_string_value(
+                        _normalize_string_value(v), normalized_format=fmt
+                    )
+                )
+
             if isinstance(field_config, dict) and field_config.get("type") == "list[string]":
                 standardized[canonical_col] = _merge_series_as_lists(
                     standardized[canonical_col],
@@ -168,7 +180,7 @@ def build_standardized_dataframe(
                 source_series = source_series.map(_extract_first_list_item)
 
             existing = standardized[canonical_col]
-            standardized[canonical_col] = existing.where(existing.notna(), source_values)
+            standardized[canonical_col] = existing.where(existing.notna(), source_series)
 
     standardized = normalize_standardized_dataframe(standardized, source_name, schema)
     unmapped_columns = find_unmapped_source_columns(df, source_name, schema)
@@ -528,7 +540,7 @@ def _normalize_enum_value(
         if _normalize_enum_key(str(allowed)) == _normalize_enum_key(str(normalized_value)):
             return allowed
 
-    return pd.NA
+    return normalized_value
 
 
 def _normalize_enum_to_allowed_values(value: Any, field_config: dict[str, Any]) -> Any:
@@ -544,7 +556,7 @@ def _normalize_enum_to_allowed_values(value: Any, field_config: dict[str, Any]) 
         if _normalize_enum_key(str(allowed)) == _normalize_enum_key(str(normalized_value)):
             return allowed
 
-    return pd.NA
+    return normalized_value
 
 
 def _normalize_date_string_value(value: Any, normalized_format: str) -> Any:
@@ -680,6 +692,190 @@ def _is_effectively_empty(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip() == ""
     return False
+
+
+def merge_standardized_dataframes(
+    standardized_by_source: dict[str, pd.DataFrame],
+    schema: dict[str, Any] | None = None,
+) -> pd.DataFrame:
+    schema = schema or load_schema()
+    canonical_columns = get_canonical_columns(schema)
+    merge_rules = get_merge_rules(schema)
+    matching_rules = get_matching_rules(schema)
+    source_order = list(standardized_by_source.keys())
+
+    prepared_frames: list[pd.DataFrame] = []
+    for source_name, df in standardized_by_source.items():
+        prepared = df.copy()
+
+        for canonical_col in canonical_columns:
+            if canonical_col not in prepared.columns:
+                prepared[canonical_col] = pd.Series(
+                    [pd.NA] * len(prepared),
+                    index=prepared.index,
+                    dtype="object",
+                )
+
+        prepared["__source_name"] = source_name
+        prepared["__source_row_index"] = range(len(prepared))
+        prepared["__match_key"] = prepared.apply(
+            lambda row: _build_match_key(row, source_name, matching_rules),
+            axis=1,
+        )
+        prepared_frames.append(
+            prepared[canonical_columns + ["__source_name", "__source_row_index", "__match_key"]]
+        )
+
+    if not prepared_frames:
+        return pd.DataFrame(columns=canonical_columns)
+
+    combined = pd.concat(prepared_frames, ignore_index=True)
+    unmatched_mask = combined["__match_key"].isna()
+    if unmatched_mask.any():
+        combined.loc[unmatched_mask, "__match_key"] = combined.loc[unmatched_mask].apply(
+            lambda row: f"unmatched::{row['__source_name']}::{row['__source_row_index']}",
+            axis=1,
+        )
+
+    merged_rows: list[dict[str, Any]] = []
+    for _, group in combined.groupby("__match_key", sort=False, dropna=False):
+        merged_rows.append(_merge_group(group, canonical_columns, merge_rules, source_order))
+
+    merged_df = pd.DataFrame(merged_rows, columns=canonical_columns)
+    if "canonical_record_id" in merged_df.columns:
+        merged_df["canonical_record_id"] = [
+            f"canonical-{index + 1}" for index in range(len(merged_df))
+        ]
+
+    return merged_df
+
+
+def _build_match_key(
+    row: pd.Series,
+    source_name: str,
+    matching_rules: list[dict[str, Any]],
+) -> Any:
+    for rule in matching_rules:
+        if not isinstance(rule, dict):
+            continue
+
+        rule_sources = rule.get("sources")
+        if isinstance(rule_sources, list) and source_name not in rule_sources:
+            continue
+
+        fields = rule.get("fields", [])
+        values: list[str] = []
+        for field in fields:
+            normalized = _normalize_match_value(row.get(field, pd.NA))
+            if normalized is None:
+                values = []
+                break
+            values.append(normalized)
+
+        if values:
+            return "|".join(values)
+
+    return pd.NA
+
+
+def _merge_group(
+    group: pd.DataFrame,
+    canonical_columns: list[str],
+    merge_rules: dict[str, dict[str, Any]],
+    source_order: list[str],
+) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+
+    for canonical_col in canonical_columns:
+        if canonical_col == "canonical_record_id":
+            merged[canonical_col] = pd.NA
+            continue
+
+        field_rule = merge_rules.get(canonical_col, {})
+        precedence = field_rule.get("source_precedence", source_order)
+        merge_lists = bool(field_rule.get("merge_lists"))
+        ordered_group = _order_group_by_precedence(group, precedence)
+
+        sample_value = _first_non_empty_series_value(ordered_group[canonical_col])
+        if _is_list_like_value(sample_value) or merge_lists:
+            merged[canonical_col] = _merge_list_field(ordered_group[canonical_col])
+        else:
+            merged[canonical_col] = _pick_first_scalar_value(ordered_group[canonical_col])
+
+    return merged
+
+
+def _order_group_by_precedence(group: pd.DataFrame, precedence: list[str]) -> pd.DataFrame:
+    precedence_map = {source: index for index, source in enumerate(precedence)}
+    ordered = group.copy()
+    ordered["__precedence_rank"] = ordered["__source_name"].map(
+        lambda source: precedence_map.get(source, len(precedence_map))
+    )
+    ordered = ordered.sort_values(["__precedence_rank", "__source_row_index"], kind="stable")
+    return ordered.drop(columns="__precedence_rank")
+
+
+def _pick_first_scalar_value(series: pd.Series) -> Any:
+    for value in series.tolist():
+        if not _is_effectively_empty(value):
+            return value
+    return pd.NA
+
+
+def _merge_list_field(series: pd.Series) -> Any:
+    merged_items: list[str] = []
+    seen: set[str] = set()
+
+    for value in series.tolist():
+        for item in _coerce_list_items(value):
+            key = item.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            merged_items.append(item)
+
+    return merged_items if merged_items else pd.NA
+
+
+def _coerce_list_items(value: Any) -> list[str]:
+    if _is_effectively_empty(value):
+        return []
+
+    if isinstance(value, list):
+        items = value
+    elif isinstance(value, tuple) or isinstance(value, set):
+        items = list(value)
+    else:
+        items = [value]
+
+    normalized_items: list[str] = []
+    for item in items:
+        for normalized in _coerce_item_to_normalized_strings(item):
+            normalized_items.append(normalized)
+
+    return normalized_items
+
+
+def _first_non_empty_series_value(series: pd.Series) -> Any:
+    for value in series.tolist():
+        if not _is_effectively_empty(value):
+            return value
+    return pd.NA
+
+
+def _is_list_like_value(value: Any) -> bool:
+    return isinstance(value, list)
+
+
+def _normalize_match_value(value: Any) -> str | None:
+    if _is_effectively_empty(value):
+        return None
+
+    if isinstance(value, list):
+        parts = [str(item).strip().lower() for item in value if not _is_effectively_empty(item)]
+        return "|".join(parts) if parts else None
+
+    return " ".join(str(value).strip().lower().split())
 
 
 if __name__ == "__main__":

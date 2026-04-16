@@ -8,9 +8,13 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .schema_mapping import (
+    build_standardized_dataframe,
     build_normalized_source_dataframe,
+    enforce_required_canonical_fields,
     enforce_required_source_fields,
     build_globaldata_multirow_dataframe,
+    load_schema as load_schema_from_mapping,
+    merge_standardized_dataframes,
 )
 
 app = FastAPI()
@@ -358,6 +362,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     for file in files:
         contents = await file.read()
         errors = validate_file(file)
+        per_sheet_results = []
 
         if errors:
             rejected_files.append(
@@ -371,7 +376,11 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             continue
 
         extension = Path(file.filename or "").suffix.lower()
-        sheet_name = choose_sheet_name(list_sheet_names(contents)) if extension == ".xlsx" else None
+        sheet_name = (
+            choose_sheet_name(list_sheet_names(contents))
+            if extension in {".xls", ".xlsx"}
+            else None
+        )
 
         try:
             preview_df = _read_preview(extension, contents, sheet_name=sheet_name)
@@ -379,7 +388,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 preview_df, required_fields_map()
             )
             
-            if extension == ".xlsx":
+            if extension in {".xls", ".xlsx"}:
                 try:
                     # Try multi-sheet GlobalData path first
                     basic_df, description_df, targets_df = read_globaldata_multirow_sheets(contents)
@@ -479,6 +488,28 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             await file.close()
             continue
 
+        try:
+            standardized_df, _ = build_standardized_dataframe(
+                valid_df,
+                source_name,
+                SCHEMA,
+            )
+            enforce_required_canonical_fields(standardized_df, SCHEMA)
+            standardized_by_source.setdefault(source_name, []).append(standardized_df)
+        except Exception:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": [
+                        "Validated rows could not be standardized to the canonical schema."
+                    ],
+                    "processed_sheet_name": sheet_name,
+                }
+            )
+            await file.close()
+            continue
+
         output_df = normalized_df.copy()
         source_schema = SCHEMA.get("sources", {}).get(source_name, {}).get("source_schema", {})
         for field_name, field_config in source_schema.items():
@@ -488,12 +519,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                         lambda value: "; ".join(value) if isinstance(value, list) else value
                     )
 
-        dest_name = file.filename or ("dataset.xlsx" if extension == ".xlsx" else "dataset.csv")
+        output_extension = ".xlsx" if extension == ".xls" else extension
+        if extension == ".xls":
+            dest_name = f"{Path(file.filename or 'dataset').stem}.xlsx"
+        else:
+            dest_name = file.filename or ("dataset.xlsx" if extension == ".xlsx" else "dataset.csv")
         report_name = Path(file.filename or "dataset").stem
         destination = resolve_writable_destination(UPLOAD_DIR / dest_name)
 
         try:
-            write_validated_file(extension, output_df, destination)
+            write_validated_file(output_extension, output_df, destination)
         except PermissionError:
             rejected_files.append(
                 {
