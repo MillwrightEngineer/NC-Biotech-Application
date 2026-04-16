@@ -318,13 +318,37 @@ def resolve_writable_destination(destination: Path) -> Path:
 
     raise RuntimeError("Unable to find a writable destination filename.")
 
-
 def list_sheet_names(contents: bytes) -> list[str]:
     try:
         xls = pd.ExcelFile(BytesIO(contents))
         return xls.sheet_names
     except Exception:
         return []
+
+
+def choose_sheet_name(sheet_names: list[str]) -> str | None:
+    if not sheet_names:
+        return None
+
+    for sheet_name in sheet_names:
+        if sheet_name.strip().lower() == "basic drug information":
+            return sheet_name
+
+    return sheet_names[0]
+
+def read_globaldata_multirow_sheets(contents: bytes) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    xls = pd.ExcelFile(BytesIO(contents))
+
+    def _read(sheet_name: str) -> pd.DataFrame:
+        preview = pd.read_excel(xls, sheet_name=sheet_name, header=None, nrows=50)
+        _, header_row = detect_header_row(preview, required_fields_map())
+        return pd.read_excel(xls, sheet_name=sheet_name, header=header_row)
+
+    basic_df = _read("Basic Drug Information")
+    description_df = _read("Detailed Drug Description")
+    targets_df = _read("Drug Target Details")
+
+    return basic_df, description_df, targets_df
 
 @app.post("/upload")
 async def upload_files(files: Annotated[list[UploadFile], File(...)]):
@@ -335,7 +359,6 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     for file in files:
         contents = await file.read()
         errors = validate_file(file)
-        per_sheet_results = []
 
         if errors:
             rejected_files.append(
@@ -450,57 +473,124 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             destination = UPLOAD_DIR / dest_name
             write_validated_file(output_extension, valid_df, destination)
 
-            per_sheet_results.append(
-                {
-                    "sheet_name": sheet_name,
-                    "status": "accepted",
-                    "source": source_name,
-                    "validation_summary": {
-                        "total_rows": total_rows,
-                        "valid_rows": valid_rows,
-                        "invalid_rows": invalid_rows,
-                        "required_fields": required_fields,
-                        "failed_columns_counts": failed_column_counts,
-                    },
-                    "invalid_row_numbers": invalid_row_numbers,
-                    "failed_rows_sample": failed_rows_sample,
-                    "passed_rows_sample": passed_rows_sample,
-                    "report_files": write_failure_report(report_name, failed_rows_full),
-                    "path": str(destination),
-                }
+        source_name, required_fields = detect_source_and_required_fields(df)
+        if source_name is None:
+            expected = required_fields_map()
+            expected_str = "; ".join(
+                f"{k}: {', '.join(v)}" for k, v in expected.items() if v
             )
-
-        if not per_sheet_results:
             rejected_files.append(
                 {
                     "filename": file.filename,
                     "content_type": file.content_type,
-                    "errors": ["No sheets could be processed."],
+                    "errors": [
+                        "Missing required columns for any known source schema.",
+                        f"Expected required columns by source: {expected_str}",
+                    ],
+                    "processed_sheet_name": sheet_name,
+                }
+            )
+            await file.close()
+            continue
+
+        (
+            valid_df,
+            invalid_row_numbers,
+            failed_rows_sample,
+            passed_rows_sample,
+            failed_column_counts,
+            failed_rows_full,
+        ) = validate_rows(df, required_fields)
+        total_rows = int(df.shape[0])
+        valid_rows = int(valid_df.shape[0])
+        invalid_rows = total_rows - valid_rows
+
+        if valid_rows == 0:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": ["No valid rows after required-field validation."],
+                    "processed_sheet_name": sheet_name,
+                }
+            )
+            await file.close()
+            continue
+
+        normalized_df, unmapped_columns = build_normalized_source_dataframe(
+            valid_df,
+            source_name,
+            SCHEMA,
+        )
+
+        try:
+            enforce_required_source_fields(normalized_df, source_name, SCHEMA)
+        except Exception:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": [
+                        "Rows passed source validation but failed source normalization requirements."
+                    ],
+                    "processed_sheet_name": sheet_name,
+                }
+            )
+            await file.close()
+            continue
+
+        output_df = normalized_df.copy()
+        source_schema = SCHEMA.get("sources", {}).get(source_name, {}).get("source_schema", {})
+        for field_name, field_config in source_schema.items():
+            if field_name in output_df.columns and isinstance(field_config, dict):
+                if field_config.get("type") == "list[string]":
+                    output_df[field_name] = output_df[field_name].map(
+                        lambda value: "; ".join(value) if isinstance(value, list) else value
+                    )
+
+        dest_name = file.filename or ("dataset.xlsx" if extension == ".xlsx" else "dataset.csv")
+        report_name = Path(file.filename or "dataset").stem
+        destination = resolve_writable_destination(UPLOAD_DIR / dest_name)
+
+        try:
+            write_validated_file(extension, output_df, destination)
+        except PermissionError:
+            rejected_files.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "errors": [
+                        "The output file could not be written because it is open or locked. Close the existing file and try again."
+                    ],
+                    "processed_sheet_name": sheet_name,
                 }
             )
             await file.close()
             continue
 
         size_bytes = len(contents)
-        accepted_sheets = [s for s in per_sheet_results if s["status"] == "accepted"]
-        if accepted_sheets:
-            uploaded_files.append(
-                {
-                    "filename": file.filename,
-                    "content_type": file.content_type,
-                    "size": size_bytes,
-                    "sheets": per_sheet_results,
-                }
-            )
-        else:
-            rejected_files.append(
-                {
-                    "filename": file.filename,
-                    "content_type": file.content_type,
-                    "errors": ["All sheets failed validation."],
-                    "sheets": per_sheet_results,
-                }
-            )
+        uploaded_files.append(
+            {
+                "filename": file.filename,
+                "content_type": file.content_type,
+                "size": size_bytes,
+                "processed_sheet_name": sheet_name,
+                "source": source_name,
+                "validation_summary": {
+                    "total_rows": total_rows,
+                    "valid_rows": valid_rows,
+                    "invalid_rows": invalid_rows,
+                    "required_fields": required_fields,
+                    "failed_columns_counts": failed_column_counts,
+                },
+                "unmapped_source_columns": unmapped_columns,
+                "invalid_row_numbers": invalid_row_numbers,
+                "failed_rows_sample": failed_rows_sample,
+                "passed_rows_sample": passed_rows_sample,
+                "report_files": write_failure_report(report_name, failed_rows_full),
+                "path": str(destination),
+            }
+        )
 
         await file.close()
 
