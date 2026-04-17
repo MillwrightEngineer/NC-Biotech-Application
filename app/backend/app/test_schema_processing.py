@@ -101,6 +101,11 @@ def test_matching_logic_uses_normalized_drug_name():
     adis_standardized, _ = build_standardized_dataframe(adis_df, "adisinsight", schema)
     global_standardized, _ = build_standardized_dataframe(globaldata_df, "globaldata", schema)
 
+    adis_standardized["source_datasets"] = [["Adis"]]
+    adis_standardized["import_batch_id"] = "batch-123"
+    global_standardized["source_datasets"] = [["GlobalData"]]
+    global_standardized["import_batch_id"] = "batch-123"
+
     merged = merge_standardized_dataframes(
         {
             "adisinsight": adis_standardized,
@@ -113,6 +118,8 @@ def test_matching_logic_uses_normalized_drug_name():
     assert merged.loc[0, "drug_name"] == "Shared Drug"
     assert merged.loc[0, "globaldata_drug_id"] == "G-500"
     assert merged.loc[0, "globaldata_sub_drug_id"] == "SG-1"
+    assert merged.loc[0, "source_datasets"] == ["Adis", "GlobalData"]
+    assert merged.loc[0, "import_batch_id"] == "batch-123"
 
 
 def test_merge_process_respects_precedence_and_combines_lists():
@@ -144,6 +151,11 @@ def test_merge_process_respects_precedence_and_combines_lists():
     adis_standardized, _ = build_standardized_dataframe(adis_df, "adisinsight", schema)
     global_standardized, _ = build_standardized_dataframe(globaldata_df, "globaldata", schema)
 
+    adis_standardized["source_datasets"] = [["Adis"]]
+    adis_standardized["import_batch_id"] = "batch-123"
+    global_standardized["source_datasets"] = [["GlobalData"]]
+    global_standardized["import_batch_id"] = "batch-123"
+
     merged = merge_standardized_dataframes(
         {
             "adisinsight": adis_standardized,
@@ -163,6 +175,8 @@ def test_merge_process_respects_precedence_and_combines_lists():
     assert merged.loc[0, "adisinsight_drug_id"] == "A-101"
     assert merged.loc[0, "globaldata_drug_id"] == "G-500"
     assert merged.loc[0, "globaldata_sub_drug_id"] == "SG-1"
+    assert merged.loc[0, "source_datasets"] == ["Adis", "GlobalData"]
+    assert merged.loc[0, "import_batch_id"] == "batch-123"
 
 
 def test_merge_process_keeps_unmatched_rows_separate():
@@ -184,6 +198,11 @@ def test_merge_process_keeps_unmatched_rows_separate():
     adis_standardized, _ = build_standardized_dataframe(adis_df, "adisinsight", schema)
     global_standardized, _ = build_standardized_dataframe(globaldata_df, "globaldata", schema)
 
+    adis_standardized["source_datasets"] = [["Adis"]]
+    adis_standardized["import_batch_id"] = "batch-123"
+    global_standardized["source_datasets"] = [["GlobalData"]]
+    global_standardized["import_batch_id"] = "batch-123"
+
     merged = merge_standardized_dataframes(
         {
             "adisinsight": adis_standardized,
@@ -194,6 +213,14 @@ def test_merge_process_keeps_unmatched_rows_separate():
 
     assert len(merged) == 2
     assert sorted(merged["drug_name"].tolist()) == ["Adis Only Drug", "Global Only Drug"]
+
+    adis_row = merged.loc[merged["drug_name"] == "Adis Only Drug"].iloc[0]
+    global_row = merged.loc[merged["drug_name"] == "Global Only Drug"].iloc[0]
+
+    assert adis_row["source_datasets"] == ["Adis"]
+    assert global_row["source_datasets"] == ["GlobalData"]
+    assert adis_row["import_batch_id"] == "batch-123"
+    assert global_row["import_batch_id"] == "batch-123"
 
 
 def test_merge_process_rejects_unknown_source():

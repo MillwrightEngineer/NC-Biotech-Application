@@ -1,6 +1,7 @@
 from pathlib import Path
 from io import BytesIO
 from typing import Annotated, Any
+import uuid
 
 import pandas as pd
 from fastapi import FastAPI, File, UploadFile, HTTPException
@@ -55,6 +56,12 @@ SUPPORTED_FILE_TYPES = {
             "application/octet-stream",
         },
     },
+}
+
+SOURCE_LABELS = {
+    "adisinsight": "Adis",
+    "globaldata": "GlobalData",
+    "globaldata_multirow": "GlobalData",
 }
 
 # README - This is the file where our API endpoints will live. We can put the logic in other files, but this is where all our endpoints will live.
@@ -252,6 +259,7 @@ def write_failure_report(
     filename: str, failed_rows_full: list[dict]
 ) -> dict[str, str]:
     import json
+
     safe_name = Path(filename).stem
     json_path = REPORT_DIR / f"{safe_name}_validation_report.json"
     csv_path = REPORT_DIR / f"{safe_name}_validation_report.csv"
@@ -358,6 +366,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     uploaded_files = []
     rejected_files = []
     standardized_by_source: dict[str, list[pd.DataFrame]] = {}
+    import_batch_id = str(uuid.uuid4())
 
     for file in files:
         contents = await file.read()
@@ -386,7 +395,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             _, header_row = detect_header_row(
                 preview_df, required_fields_map()
             )
-            
+
             if extension in {".xls", ".xlsx"}:
                 try:
                     # Try multi-sheet GlobalData path first
@@ -493,6 +502,12 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 source_name,
                 SCHEMA,
             )
+
+            standardized_df["source_datasets"] = [
+                [SOURCE_LABELS[source_name]] for _ in range(len(standardized_df))
+            ]
+            standardized_df["import_batch_id"] = import_batch_id
+
             enforce_required_canonical_fields(standardized_df, SCHEMA)
             standardized_by_source.setdefault(source_name, []).append(standardized_df)
         except Exception:
@@ -563,6 +578,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "passed_rows_sample": passed_rows_sample,
                 "report_files": write_failure_report(report_name, failed_rows_full),
                 "path": str(destination),
+                "import_batch_id": import_batch_id,
             }
         )
 
@@ -592,10 +608,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             "download_url": f"/merged/{unified_path.name}",
             "record_count": int(merged_df.shape[0]),
             "sources": list(prepared_sources.keys()),
+            "import_batch_id": import_batch_id,
         }
 
     return {
         "uploaded_files": uploaded_files,
         "rejected_files": rejected_files,
         "unified_dataset": unified_dataset,
+        "import_batch": {
+            "import_batch_id": import_batch_id,
+            "sources": list(standardized_by_source.keys()),
+            "file_count": len(uploaded_files),
+        },
     }

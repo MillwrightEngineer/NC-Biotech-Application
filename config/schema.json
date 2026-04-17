@@ -31,6 +31,16 @@
 			"required": false,
 			"description": "GlobalData drug variant identifier"
 		},
+		"source_datasets": {
+			"type": "list[string]",
+			"required": false,
+			"description": "Source dataset(s) that contributed to this merged record"
+		},
+		"import_batch_id": {
+			"type": "string",
+			"required": false,
+			"description": "Identifier for the import batch that produced this merged record"
+		},
 		"developer": {
 			"type": "string",
 			"required": false,
@@ -163,6 +173,10 @@
 			"merge_lists": true
 		},
 		"indication_phases": {
+			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
+			"merge_lists": true
+		},
+		"source_datasets": {
 			"source_precedence": ["adisinsight", "globaldata", "globaldata_multirow"],
 			"merge_lists": true
 		}
