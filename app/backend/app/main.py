@@ -1,6 +1,7 @@
 from pathlib import Path
 from io import BytesIO
 from typing import Annotated, Any
+import sys
 
 import pandas as pd
 from fastapi import FastAPI, File, UploadFile, HTTPException
@@ -16,6 +17,23 @@ from .schema_mapping import (
     load_schema as load_schema_from_mapping,
     merge_standardized_dataframes,
 )
+from .standardization_report import (
+    build_merge_report,
+    build_source_report,
+    write_standardization_report,
+)
+
+try:
+    from data_profiling_project.data_profiling_project.reports.generate_standardization_report import (
+        write_report_csv as write_tabular_standardization_report_csv,
+    )
+except ModuleNotFoundError:
+    repo_root = Path(__file__).resolve().parents[3]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    from data_profiling_project.data_profiling_project.reports.generate_standardization_report import (
+        write_report_csv as write_tabular_standardization_report_csv,
+    )
 
 app = FastAPI()
 
@@ -31,6 +49,8 @@ UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 REPORT_DIR = UPLOAD_DIR / "reports"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
+STANDARDIZATION_REPORT_DIR = REPORT_DIR / "standardization"
+STANDARDIZATION_REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[3] / "config" / "schema.json"
 
@@ -135,7 +155,9 @@ def parse_file(
 
 def detect_source_and_required_fields(df: pd.DataFrame) -> tuple[str | None, list[str]]:
     sources = SCHEMA.get("sources", {})
-    candidates: list[tuple[str, int]] = []
+    candidates: list[tuple[str, int, int, int]] = []
+    df_columns = set(df.columns)
+
     for source_name, source in sources.items():
         source_schema = source.get("source_schema", {})
         required_fields = [
@@ -143,13 +165,18 @@ def detect_source_and_required_fields(df: pd.DataFrame) -> tuple[str | None, lis
             for field, spec in source_schema.items()
             if isinstance(spec, dict) and spec.get("required") is True
         ]
-        if required_fields and all(field in df.columns for field in required_fields):
-            candidates.append((source_name, len(required_fields)))
+        if not (required_fields and all(field in df.columns for field in required_fields)):
+            continue
+
+        schema_fields = set(source_schema.keys())
+        overlap = len(schema_fields.intersection(df_columns))
+        unmapped_count = len(df_columns - schema_fields)
+        candidates.append((source_name, unmapped_count, overlap, len(required_fields)))
 
     if not candidates:
         return None, []
 
-    candidates.sort(key=lambda item: item[1], reverse=True)
+    candidates.sort(key=lambda item: (item[1], -item[2], -item[3]))
     best_source = candidates[0][0]
     source_schema = sources[best_source]["source_schema"]
     required_fields = [
@@ -282,10 +309,14 @@ def write_failure_report(
 
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
-    report_path = REPORT_DIR / report_filename
-    if not report_path.exists():
-        raise HTTPException(status_code=404, detail="Report not found.")
-    return FileResponse(report_path)
+    candidate_paths = [
+        REPORT_DIR / report_filename,
+        STANDARDIZATION_REPORT_DIR / report_filename,
+    ]
+    for report_path in candidate_paths:
+        if report_path.exists():
+            return FileResponse(report_path)
+    raise HTTPException(status_code=404, detail="Report not found.")
 
 
 @app.get("/merged/{merged_filename}")
@@ -358,6 +389,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     uploaded_files = []
     rejected_files = []
     standardized_by_source: dict[str, list[pd.DataFrame]] = {}
+    source_reports: list[dict[str, Any]] = []
 
     for file in files:
         contents = await file.read()
@@ -543,6 +575,63 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             continue
 
         size_bytes = len(contents)
+        standardization_report = build_source_report(
+            filename=file.filename or "dataset",
+            source_name=source_name,
+            original_df=df,
+            valid_df=valid_df,
+            normalized_df=normalized_df,
+            standardized_df=standardized_df,
+            schema=SCHEMA,
+            required_fields=required_fields,
+            invalid_row_numbers=invalid_row_numbers,
+            failed_column_counts=failed_column_counts,
+            failed_rows_full=failed_rows_full,
+            unmapped_source_columns=unmapped_columns,
+            processed_sheet_name=sheet_name,
+        )
+        standardization_report_path = write_standardization_report(
+            standardization_report,
+            resolve_writable_destination(
+                STANDARDIZATION_REPORT_DIR / f"{report_name}_standardization_report.json"
+            ),
+        )
+        standardization_report_csv_path = resolve_writable_destination(
+            STANDARDIZATION_REPORT_DIR / f"{report_name}_standardization_report.csv"
+        )
+        helper_report_payload = {
+            "validation_outputs": {
+                "invalid_rows": invalid_rows,
+                "failed_columns": failed_column_counts,
+                "sheet_stats": {
+                    source_name: {
+                        "rows": total_rows,
+                        "valid_rows": valid_rows,
+                        "invalid_rows": invalid_rows,
+                    }
+                },
+            },
+            "field_mappings": {
+                item["source_field"]: ", ".join(item["canonical_fields"])
+                for item in standardization_report["field_mappings"]["renamed_fields"]
+            },
+            "dropped_fields": standardization_report["field_mappings"]["dropped_fields"],
+            "unmapped_fields": standardization_report["field_mappings"]["unmapped_source_fields"],
+            "normalization_actions": standardization_report["normalization"]["actions"],
+            "missing_values": {
+                source_name: {
+                    column: metrics["missing"]
+                    for column, metrics in standardization_report["normalization"]["canonical_field_metrics"].items()
+                }
+            },
+            "merge_stats": {},
+        }
+        write_tabular_standardization_report_csv(
+            helper_report_payload,
+            standardization_report_csv_path,
+        )
+        source_reports.append(standardization_report)
+
         uploaded_files.append(
             {
                 "filename": file.filename,
@@ -562,6 +651,14 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "failed_rows_sample": failed_rows_sample,
                 "passed_rows_sample": passed_rows_sample,
                 "report_files": write_failure_report(report_name, failed_rows_full),
+                "standardization_report": {
+                    "path": str(standardization_report_path),
+                    "filename": standardization_report_path.name,
+                    "download_url": f"/reports/{standardization_report_path.name}",
+                    "csv_path": str(standardization_report_csv_path),
+                    "csv_filename": standardization_report_csv_path.name,
+                    "csv_download_url": f"/reports/{standardization_report_csv_path.name}",
+                },
                 "path": str(destination),
             }
         )
@@ -569,6 +666,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
         await file.close()
 
     unified_dataset = None
+    merge_report = None
     has_adis = "adisinsight" in standardized_by_source
     has_globaldata = any(
         source_name in standardized_by_source
@@ -586,6 +684,47 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
         unified_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.csv")
         merged_df.to_csv(unified_path, index=False)
 
+        merge_report_payload = build_merge_report(
+            standardized_by_source=prepared_sources,
+            merged_df=merged_df,
+            schema=SCHEMA,
+        )
+        merge_report_path = write_standardization_report(
+            merge_report_payload,
+            resolve_writable_destination(
+                STANDARDIZATION_REPORT_DIR / "merged_standardization_report.json"
+            ),
+        )
+        merge_report_csv_path = resolve_writable_destination(
+            STANDARDIZATION_REPORT_DIR / "merged_standardization_report.csv"
+        )
+        merge_helper_payload = {
+            "validation_outputs": {
+                "invalid_rows": 0,
+                "failed_columns": {},
+                "sheet_stats": {
+                    source_name: {"rows": len(df)}
+                    for source_name, df in prepared_sources.items()
+                },
+            },
+            "field_mappings": {},
+            "dropped_fields": [],
+            "unmapped_fields": [],
+            "normalization_actions": [],
+            "missing_values": {
+                "merged": merge_report_payload["post_merge_missing_counts"]
+            },
+            "merge_stats": {
+                "input_record_count": merge_report_payload["input_record_count"],
+                "merged_record_count": merge_report_payload["merged_record_count"],
+                "records_collapsed_during_merge": merge_report_payload["records_collapsed_during_merge"],
+            },
+        }
+        write_tabular_standardization_report_csv(
+            merge_helper_payload,
+            merge_report_csv_path,
+        )
+
         unified_dataset = {
             "filename": unified_path.name,
             "path": str(unified_path),
@@ -593,9 +732,22 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             "record_count": int(merged_df.shape[0]),
             "sources": list(prepared_sources.keys()),
         }
+        merge_report = {
+            "path": str(merge_report_path),
+            "filename": merge_report_path.name,
+            "download_url": f"/reports/{merge_report_path.name}",
+            "csv_path": str(merge_report_csv_path),
+            "csv_filename": merge_report_csv_path.name,
+            "csv_download_url": f"/reports/{merge_report_csv_path.name}",
+            "summary": merge_report_payload,
+        }
 
     return {
         "uploaded_files": uploaded_files,
         "rejected_files": rejected_files,
         "unified_dataset": unified_dataset,
+        "standardization_reports": {
+            "per_source": source_reports,
+            "merge": merge_report,
+        },
     }
