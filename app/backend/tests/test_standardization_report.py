@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -28,6 +29,12 @@ ADI-2,,Phase II,Cancer,MOA B,Org B,IV,Class B,Beta Syn,03/20/2024,Target B,drop-
     report_payload = payload["standardization_reports"]["per_source"][0]
 
     assert "_standardization_report" in report_info["filename"]
+    assert report_info["csv_filename"].endswith(".csv")
+    assert Path(report_info["path"]).exists()
+    assert Path(report_info["csv_path"]).exists()
+    csv_download = client.get(report_info["csv_download_url"])
+    assert csv_download.status_code == 200
+    assert "field" in csv_download.text
     assert report_payload["source"] == "adisinsight"
     assert report_payload["row_counts"]["input_rows"] == 2
     assert report_payload["row_counts"]["invalid_rows"] == 1
@@ -61,6 +68,12 @@ GLB-2,SUB-2,Drug Beta,Cancer,Phase II,Beta Generic,Beta Alias,IV,Target B,MOA B,
 
     assert merge_report is not None
     assert "merged_standardization_report" in merge_report["filename"]
+    assert merge_report["csv_filename"].endswith(".csv")
+    assert Path(merge_report["path"]).exists()
+    assert Path(merge_report["csv_path"]).exists()
+    merge_csv_download = client.get(merge_report["csv_download_url"])
+    assert merge_csv_download.status_code == 200
+    assert "field" in merge_csv_download.text
     assert merge_report["summary"]["input_record_count"] == 3
     assert merge_report["summary"]["merged_record_count"] == 2
     assert merge_report["summary"]["records_collapsed_during_merge"] == 1

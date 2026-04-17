@@ -309,10 +309,14 @@ def write_failure_report(
 
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
-    report_path = REPORT_DIR / report_filename
-    if not report_path.exists():
-        raise HTTPException(status_code=404, detail="Report not found.")
-    return FileResponse(report_path)
+    candidate_paths = [
+        REPORT_DIR / report_filename,
+        STANDARDIZATION_REPORT_DIR / report_filename,
+    ]
+    for report_path in candidate_paths:
+        if report_path.exists():
+            return FileResponse(report_path)
+    raise HTTPException(status_code=404, detail="Report not found.")
 
 
 @app.get("/merged/{merged_filename}")
