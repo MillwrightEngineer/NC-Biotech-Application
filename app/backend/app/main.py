@@ -1,6 +1,7 @@
 from pathlib import Path
 from io import BytesIO
 from typing import Annotated, Any
+import logging
 import sys
 import uuid
 
@@ -35,6 +36,12 @@ except ModuleNotFoundError:
     from data_profiling_project.data_profiling_project.reports.generate_standardization_report import (
         write_report_csv as write_tabular_standardization_report_csv,
     )
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 app = FastAPI()
 
@@ -93,10 +100,20 @@ def health_check():
 def load_schema() -> dict:
     try:
         return load_schema_from_mapping(SCHEMA_PATH)
+    except FileNotFoundError:
+        logger.error("Schema file not found at %s. Pipeline cannot proceed without a schema.", SCHEMA_PATH)
+        return {}
     except Exception:
+        logger.exception("Failed to load schema from %s.", SCHEMA_PATH)
         return {}
 
 SCHEMA = load_schema()
+if not SCHEMA:
+    logger.warning(
+        "Schema loaded as empty. Source detection and pipeline processing will fail. "
+        "Check that %s exists and is valid JSON.",
+        SCHEMA_PATH,
+    )
 
 
 def validate_file(file: UploadFile):
@@ -315,6 +332,14 @@ def write_failure_report(
         "csv_filename": csv_path.name,
     }
 
+def _safe_write_failure_report(report_name: str, failed_rows_full: list[dict]) -> dict | None:
+    try:
+        return write_failure_report(report_name, failed_rows_full)
+    except Exception as exc:
+        logger.exception("Failed to write failure report for '%s': %s", report_name, exc)
+        return None
+
+
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
     candidate_paths = [
@@ -449,13 +474,14 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 df = parse_file(
                     extension, contents, header_row=header_row, sheet_name=sheet_name
                 )
-        except Exception:
+        except Exception as exc:
+            logger.exception("Failed to parse file '%s': %s", file.filename, exc)
             rejected_files.append(
                 {
                     "filename": file.filename,
                     "content_type": file.content_type,
                     "errors": [
-                        "File could not be parsed. The file may be corrupted or unreadable."
+                        "File could not be parsed. The file may be corrupted or in an unsupported format."
                     ],
                 }
             )
@@ -514,13 +540,18 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
         try:
             enforce_required_source_fields(normalized_df, source_name, SCHEMA)
-        except Exception:
+        except Exception as exc:
+            logger.exception(
+                "Source normalization failed for '%s' (source=%s): %s",
+                file.filename, source_name, exc,
+            )
             rejected_files.append(
                 {
                     "filename": file.filename,
                     "content_type": file.content_type,
                     "errors": [
-                        "Rows passed source validation but failed source normalization requirements."
+                        "Rows passed source validation but failed source normalization requirements.",
+                        str(exc),
                     ],
                     "processed_sheet_name": sheet_name,
                 }
@@ -542,13 +573,18 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
             enforce_required_canonical_fields(standardized_df, SCHEMA)
             standardized_by_source.setdefault(source_name, []).append(standardized_df)
-        except Exception:
+        except Exception as exc:
+            logger.exception(
+                "Standardization failed for '%s' (source=%s): %s",
+                file.filename, source_name, exc,
+            )
             rejected_files.append(
                 {
                     "filename": file.filename,
                     "content_type": file.content_type,
                     "errors": [
-                        "Validated rows could not be standardized to the canonical schema."
+                        "Validated rows could not be standardized to the canonical schema.",
+                        str(exc),
                     ],
                     "processed_sheet_name": sheet_name,
                 }
@@ -641,10 +677,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             },
             "merge_stats": {},
         }
-        write_tabular_standardization_report_csv(
-            helper_report_payload,
-            standardization_report_csv_path,
-        )
+        try:
+            write_tabular_standardization_report_csv(
+                helper_report_payload,
+                standardization_report_csv_path,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Failed to write CSV standardization report for '%s': %s",
+                file.filename, exc,
+            )
         source_reports.append(standardization_report)
 
         uploaded_files.append(
@@ -665,7 +707,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "invalid_row_numbers": invalid_row_numbers,
                 "failed_rows_sample": failed_rows_sample,
                 "passed_rows_sample": passed_rows_sample,
-                "report_files": write_failure_report(report_name, failed_rows_full),
+                "report_files": _safe_write_failure_report(report_name, failed_rows_full),
                 "standardization_report": {
                     "path": str(standardization_report_path),
                     "filename": standardization_report_path.name,
@@ -689,80 +731,96 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
         for source_name in ("globaldata", "globaldata_multirow")
     )
 
+    merge_error: str | None = None
+
     if has_adis and has_globaldata:
-        prepared_sources = {
-            source_name: pd.concat(source_frames, ignore_index=True)
-            for source_name, source_frames in standardized_by_source.items()
-            if source_frames
-        }
+        try:
+            prepared_sources = {
+                source_name: pd.concat(source_frames, ignore_index=True)
+                for source_name, source_frames in standardized_by_source.items()
+                if source_frames
+            }
 
-        merged_df = merge_standardized_dataframes(prepared_sources, SCHEMA)
-        unified_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.csv")
-        merged_df.to_csv(unified_path, index=False)
+            merged_df = merge_standardized_dataframes(prepared_sources, SCHEMA)
+            unified_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.csv")
+            merged_df.to_csv(unified_path, index=False)
 
-        merge_report_payload = build_merge_report(
-            standardized_by_source=prepared_sources,
-            merged_df=merged_df,
-            schema=SCHEMA,
-        )
-        merge_report_path = write_standardization_report(
-            merge_report_payload,
-            resolve_writable_destination(
-                STANDARDIZATION_REPORT_DIR / "merged_standardization_report.json"
-            ),
-        )
-        merge_report_csv_path = resolve_writable_destination(
-            STANDARDIZATION_REPORT_DIR / "merged_standardization_report.csv"
-        )
-        merge_helper_payload = {
-            "validation_outputs": {
-                "invalid_rows": 0,
-                "failed_columns": {},
-                "sheet_stats": {
-                    source_name: {"rows": len(df)}
-                    for source_name, df in prepared_sources.items()
+            merge_report_payload = build_merge_report(
+                standardized_by_source=prepared_sources,
+                merged_df=merged_df,
+                schema=SCHEMA,
+            )
+            merge_report_path = write_standardization_report(
+                merge_report_payload,
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "merged_standardization_report.json"
+                ),
+            )
+            merge_report_csv_path = resolve_writable_destination(
+                STANDARDIZATION_REPORT_DIR / "merged_standardization_report.csv"
+            )
+            merge_helper_payload = {
+                "validation_outputs": {
+                    "invalid_rows": 0,
+                    "failed_columns": {},
+                    "sheet_stats": {
+                        source_name: {"rows": len(df)}
+                        for source_name, df in prepared_sources.items()
+                    },
                 },
-            },
-            "field_mappings": {},
-            "dropped_fields": [],
-            "unmapped_fields": [],
-            "normalization_actions": [],
-            "missing_values": {
-                "merged": merge_report_payload["post_merge_missing_counts"]
-            },
-            "merge_stats": {
-                "input_record_count": merge_report_payload["input_record_count"],
-                "merged_record_count": merge_report_payload["merged_record_count"],
-                "records_collapsed_during_merge": merge_report_payload["records_collapsed_during_merge"],
-            },
-        }
-        write_tabular_standardization_report_csv(
-            merge_helper_payload,
-            merge_report_csv_path,
-        )
+                "field_mappings": {},
+                "dropped_fields": [],
+                "unmapped_fields": [],
+                "normalization_actions": [],
+                "missing_values": {
+                    "merged": merge_report_payload["post_merge_missing_counts"]
+                },
+                "merge_stats": {
+                    "input_record_count": merge_report_payload["input_record_count"],
+                    "merged_record_count": merge_report_payload["merged_record_count"],
+                    "records_collapsed_during_merge": merge_report_payload["records_collapsed_during_merge"],
+                },
+            }
+            try:
+                write_tabular_standardization_report_csv(
+                    merge_helper_payload,
+                    merge_report_csv_path,
+                )
+            except Exception as exc:
+                logger.exception("Failed to write CSV merge report: %s", exc)
 
-        unified_dataset = {
-            "filename": unified_path.name,
-            "path": str(unified_path),
-            "download_url": f"/merged/{unified_path.name}",
-            "record_count": int(merged_df.shape[0]),
-            "sources": list(prepared_sources.keys()),
-            "import_batch_id": import_batch_id,
-        }
-        merge_report = {
-            "path": str(merge_report_path),
-            "filename": merge_report_path.name,
-            "download_url": f"/reports/{merge_report_path.name}",
-            "csv_path": str(merge_report_csv_path),
-            "csv_filename": merge_report_csv_path.name,
-            "csv_download_url": f"/reports/{merge_report_csv_path.name}",
-            "summary": merge_report_payload,
-        }
+            unified_dataset = {
+                "filename": unified_path.name,
+                "path": str(unified_path),
+                "download_url": f"/merged/{unified_path.name}",
+                "record_count": int(merged_df.shape[0]),
+                "sources": list(prepared_sources.keys()),
+                "import_batch_id": import_batch_id,
+            }
+            merge_report = {
+                "path": str(merge_report_path),
+                "filename": merge_report_path.name,
+                "download_url": f"/reports/{merge_report_path.name}",
+                "csv_path": str(merge_report_csv_path),
+                "csv_filename": merge_report_csv_path.name,
+                "csv_download_url": f"/reports/{merge_report_csv_path.name}",
+                "summary": merge_report_payload,
+            }
+        except Exception as exc:
+            logger.exception(
+                "Merge stage failed for sources %s: %s",
+                list(standardized_by_source.keys()), exc,
+            )
+            merge_error = (
+                "Merging uploaded files failed and no unified dataset was produced. "
+                f"Individual files were processed successfully. Detail: {exc}"
+            )
 
     return {
         "uploaded_files": uploaded_files,
         "rejected_files": rejected_files,
         "unified_dataset": unified_dataset,
+        "merge_error": merge_error,
         "standardization_reports": {
             "per_source": source_reports,
             "merge": merge_report,

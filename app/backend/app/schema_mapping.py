@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from dateutil import parser
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[3] / "config" / "schema.json"
 
@@ -556,6 +559,10 @@ def _normalize_date_string_value(value: Any, normalized_format: str) -> Any:
         try:
             parsed = parser.parse(str(normalized_value), dayfirst=True, yearfirst=False)
         except (ValueError, TypeError, OverflowError):
+            logger.debug(
+                "Could not parse date value %r into format %s; storing as missing.",
+                normalized_value, normalized_format,
+            )
             return pd.NA
 
     date_format_map = {
@@ -689,8 +696,24 @@ def merge_standardized_dataframes(
     matching_rules = get_matching_rules(schema)
     source_order = list(standardized_by_source.keys())
 
+    if not canonical_columns:
+        raise ValueError(
+            "Merge aborted: canonical schema has no columns. "
+            "Check that the schema file is valid and contains 'canonical_schema'."
+        )
+
+    if not matching_rules:
+        logger.warning(
+            "No matching rules found in schema. Records from each source will not be "
+            "deduplicated and will all be treated as unmatched."
+        )
+
     prepared_frames: list[pd.DataFrame] = []
     for source_name, df in standardized_by_source.items():
+        if df.empty:
+            logger.warning("Source '%s' has no rows; skipping during merge.", source_name)
+            continue
+
         prepared = df.copy()
 
         for canonical_col in canonical_columns:
@@ -703,10 +726,19 @@ def merge_standardized_dataframes(
 
         prepared["__source_name"] = source_name
         prepared["__source_row_index"] = range(len(prepared))
-        prepared["__match_key"] = prepared.apply(
-            lambda row: _build_match_key(row, source_name, matching_rules),
-            axis=1,
-        )
+        try:
+            prepared["__match_key"] = prepared.apply(
+                lambda row: _build_match_key(row, source_name, matching_rules),
+                axis=1,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Failed to build match keys for source '%s': %s. "
+                "All rows from this source will be treated as unmatched.",
+                source_name, exc,
+            )
+            prepared["__match_key"] = pd.NA
+
         prepared_frames.append(
             prepared[canonical_columns + ["__source_name", "__source_row_index", "__match_key"]]
         )
@@ -716,7 +748,12 @@ def merge_standardized_dataframes(
 
     combined = pd.concat(prepared_frames, ignore_index=True)
     unmatched_mask = combined["__match_key"].isna()
-    if unmatched_mask.any():
+    unmatched_count = int(unmatched_mask.sum())
+    if unmatched_count:
+        logger.info(
+            "%d record(s) could not be assigned a match key and will not be deduplicated.",
+            unmatched_count,
+        )
         combined.loc[unmatched_mask, "__match_key"] = combined.loc[unmatched_mask].apply(
             lambda row: f"unmatched::{row['__source_name']}::{row['__source_row_index']}",
             axis=1,
@@ -724,7 +761,17 @@ def merge_standardized_dataframes(
 
     merged_rows: list[dict[str, Any]] = []
     for _, group in combined.groupby("__match_key", sort=False, dropna=False):
-        merged_rows.append(_merge_group(group, canonical_columns, merge_rules, source_order))
+        try:
+            merged_rows.append(_merge_group(group, canonical_columns, merge_rules, source_order))
+        except Exception as exc:
+            logger.exception(
+                "Failed to merge group with match key '%s': %s. Group will be skipped.",
+                group["__match_key"].iloc[0] if len(group) else "unknown", exc,
+            )
+
+    if not merged_rows:
+        logger.warning("Merge produced no output rows. All groups failed or were empty.")
+        return pd.DataFrame(columns=canonical_columns)
 
     merged_df = pd.DataFrame(merged_rows, columns=canonical_columns)
     if "canonical_record_id" in merged_df.columns:
@@ -749,13 +796,24 @@ def _build_match_key(
             continue
 
         fields = rule.get("fields", [])
+        if not fields:
+            logger.debug("Matching rule %r has no fields; skipping.", rule.get("name"))
+            continue
+
         values: list[str] = []
-        for field in fields:
-            normalized = _normalize_match_value(row.get(field, pd.NA))
-            if normalized is None:
-                values = []
-                break
-            values.append(normalized)
+        try:
+            for field in fields:
+                normalized = _normalize_match_value(row.get(field, pd.NA))
+                if normalized is None:
+                    values = []
+                    break
+                values.append(normalized)
+        except Exception as exc:
+            logger.warning(
+                "Error building match key for source '%s' using rule %r: %s",
+                source_name, rule.get("name"), exc,
+            )
+            continue
 
         if values:
             return "|".join(values)

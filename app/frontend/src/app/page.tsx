@@ -36,7 +36,7 @@ type UploadResponse = {
     report_files?: {
       json_filename: string;
       csv_filename: string;
-    };
+    } | null;
     path?: string;
   }>;
   rejected_files: Array<{
@@ -52,6 +52,7 @@ type UploadResponse = {
     record_count: number;
     sources: string[];
   };
+  merge_error?: string | null;
 };
 
 export default function Home() {
@@ -148,16 +149,22 @@ export default function Home() {
           }
         };
 
-        xhr.onerror = () => reject(new Error("Upload failed."));
+        xhr.onerror = () =>
+          reject(new Error("Upload failed. Check your network connection and try again."));
         xhr.send(formData);
       });
 
       setResult(data);
-      setError(
-        data.rejected_files.length > 0
-          ? "Some files were rejected during validation."
-          : null
-      );
+      const bannerParts: string[] = [];
+      if (data.rejected_files.length > 0) {
+        bannerParts.push(
+          `${data.rejected_files.length} file${data.rejected_files.length !== 1 ? "s were" : " was"} rejected during validation.`
+        );
+      }
+      if (data.merge_error) {
+        bannerParts.push(data.merge_error);
+      }
+      setError(bannerParts.length > 0 ? bannerParts.join(" ") : null);
     } catch (uploadError) {
       setError(
         uploadError instanceof Error ? uploadError.message : "Upload failed."
