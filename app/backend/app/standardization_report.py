@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +10,8 @@ from typing import Any
 import pandas as pd
 
 from .schema_mapping import get_matching_rules, get_merge_rules
+
+logger = logging.getLogger(__name__)
 
 
 def _is_missing(value: Any) -> bool:
@@ -198,5 +201,15 @@ def build_merge_report(
 
 def write_standardization_report(report: dict[str, Any], destination: Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    try:
+        destination.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    except PermissionError:
+        logger.error(
+            "Permission denied writing report to %s. The file may be open in another application.",
+            destination,
+        )
+        raise
+    except OSError as exc:
+        logger.exception("Failed to write standardization report to %s: %s", destination, exc)
+        raise
     return destination

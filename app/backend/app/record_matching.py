@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
 
 from app.schema_mapping import load_schema
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -77,22 +80,38 @@ def evaluate_rule(
     rule: dict[str, Any],
     schema: dict[str, Any] | None = None,
 ) -> bool:
+    conditions = rule.get("conditions", [])
     matched_conditions = 0
 
-    for condition in rule.get("conditions", []):
-        adis_field = condition["adis_field"]
-        global_field = condition["global_field"]
-        comparison = condition["comparison"]
+    for condition in conditions:
+        try:
+            adis_field = condition["adis_field"]
+            global_field = condition["global_field"]
+            comparison = condition["comparison"]
+        except KeyError as exc:
+            logger.warning(
+                "Malformed condition in rule %r: missing key %s. Condition will not match.",
+                rule.get("name"), exc,
+            )
+            return False
 
         adis_value = adis_row.get(adis_field)
         global_value = global_row.get(global_field)
 
-        if not values_match(adis_value, global_value, comparison, schema):
+        try:
+            if not values_match(adis_value, global_value, comparison, schema):
+                return False
+        except Exception as exc:
+            logger.warning(
+                "Error evaluating condition (adis_field=%r, global_field=%r, comparison=%r) "
+                "in rule %r: %s. Condition treated as non-matching.",
+                adis_field, global_field, comparison, rule.get("name"), exc,
+            )
             return False
 
         matched_conditions += 1
 
-    return matched_conditions == len(rule.get("conditions", []))
+    return matched_conditions == len(conditions)
 
 
 def collect_match_candidates(
@@ -105,25 +124,49 @@ def collect_match_candidates(
 
     candidates: list[MatchCandidate] = []
 
-    all_rules = []
+    all_rules: list[dict[str, Any]] = []
     all_rules.extend(matching_rules.get("primary_rules", []))
     all_rules.extend(matching_rules.get("fallback_rules", []))
+
+    if not all_rules:
+        logger.warning(
+            "No matching rules (primary or fallback) found in schema. "
+            "No candidates will be collected."
+        )
+        return candidates
 
     for adis_index, adis_row in adis_df.iterrows():
         for global_index, global_row in global_df.iterrows():
             for rule in all_rules:
+                if not isinstance(rule, dict):
+                    logger.warning("Skipping non-dict matching rule: %r", rule)
+                    continue
+
                 if not rule.get("enabled", True):
                     continue
 
-                if evaluate_rule(adis_row, global_row, rule, schema):
-                    candidates.append(
-                        MatchCandidate(
-                            adis_index=adis_index,
-                            global_index=global_index,
-                            rule_name=rule["name"],
-                            confidence=rule.get("confidence", 0.0),
-                            matched_conditions=len(rule.get("conditions", [])),
+                try:
+                    rule_name = rule["name"]
+                except KeyError:
+                    logger.warning("Matching rule missing required 'name' field; skipping: %r", rule)
+                    continue
+
+                try:
+                    if evaluate_rule(adis_row, global_row, rule, schema):
+                        candidates.append(
+                            MatchCandidate(
+                                adis_index=adis_index,
+                                global_index=global_index,
+                                rule_name=rule_name,
+                                confidence=rule.get("confidence", 0.0),
+                                matched_conditions=len(rule.get("conditions", [])),
+                            )
                         )
+                except Exception as exc:
+                    logger.exception(
+                        "Unexpected error evaluating rule %r for adis_index=%s, "
+                        "global_index=%s: %s",
+                        rule_name, adis_index, global_index, exc,
                     )
 
     return candidates
