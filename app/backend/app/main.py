@@ -19,6 +19,12 @@ from .schema_mapping import (
     load_schema as load_schema_from_mapping,
     merge_standardized_dataframes,
 )
+from .conflict_report import (
+    build_conflict_report,
+    detect_merge_conflicts,
+    write_conflict_report_csv,
+    write_conflict_report_json,
+)
 from .standardization_report import (
     build_merge_report,
     build_source_report,
@@ -725,6 +731,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
     unified_dataset = None
     merge_report = None
+    conflict_report = None
     has_adis = "adisinsight" in standardized_by_source
     has_globaldata = any(
         source_name in standardized_by_source
@@ -750,6 +757,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 merged_df=merged_df,
                 schema=SCHEMA,
             )
+            merge_conflicts = detect_merge_conflicts(
+                standardized_by_source=prepared_sources,
+                merged_df=merged_df,
+                import_batch_id=import_batch_id,
+            )
+            conflict_report_payload = build_conflict_report(
+                conflicts=merge_conflicts,
+                import_batch_id=import_batch_id,
+                sources=list(prepared_sources.keys()),
+            )
             merge_report_path = write_standardization_report(
                 merge_report_payload,
                 resolve_writable_destination(
@@ -758,6 +775,18 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             )
             merge_report_csv_path = resolve_writable_destination(
                 STANDARDIZATION_REPORT_DIR / "merged_standardization_report.csv"
+            )
+            conflict_report_path = write_conflict_report_json(
+                conflict_report_payload,
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "merged_conflict_report.json"
+                ),
+            )
+            conflict_report_csv_path = write_conflict_report_csv(
+                merge_conflicts,
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "merged_conflict_report.csv"
+                ),
             )
             merge_helper_payload = {
                 "validation_outputs": {
@@ -806,6 +835,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "csv_download_url": f"/reports/{merge_report_csv_path.name}",
                 "summary": merge_report_payload,
             }
+            conflict_report = {
+                "path": str(conflict_report_path),
+                "filename": conflict_report_path.name,
+                "download_url": f"/reports/{conflict_report_path.name}",
+                "csv_path": str(conflict_report_csv_path),
+                "csv_filename": conflict_report_csv_path.name,
+                "csv_download_url": f"/reports/{conflict_report_csv_path.name}",
+                "summary": conflict_report_payload["summary"],
+                "conflicts": conflict_report_payload["conflicts"],
+            }
         except Exception as exc:
             logger.exception(
                 "Merge stage failed for sources %s: %s",
@@ -824,6 +863,9 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
         "standardization_reports": {
             "per_source": source_reports,
             "merge": merge_report,
+        },
+        "conflict_reports": {
+            "merge": conflict_report,
         },
         "import_batch": {
             "import_batch_id": import_batch_id,
