@@ -30,6 +30,12 @@ from .standardization_report import (
     build_source_report,
     write_standardization_report,
 )
+from .summary_outputs import (
+    build_analyst_summary,
+    build_executive_summary,
+    write_summary_json,
+    write_summary_tables_csv,
+)
 
 try:
     from data_profiling_project.data_profiling_project.reports.generate_standardization_report import (
@@ -732,6 +738,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     unified_dataset = None
     merge_report = None
     conflict_report = None
+    summary_outputs = None
     has_adis = "adisinsight" in standardized_by_source
     has_globaldata = any(
         source_name in standardized_by_source
@@ -767,6 +774,20 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 import_batch_id=import_batch_id,
                 sources=list(prepared_sources.keys()),
             )
+
+            executive_summary_payload = build_executive_summary(
+                merged_df=merged_df,
+                conflicts=merge_conflicts,
+                import_batch_id=import_batch_id,
+                source_record_counts=merge_report_payload.get("source_record_counts", {}),
+            )
+            analyst_summary_payload = build_analyst_summary(
+                merged_df=merged_df,
+                conflicts=merge_conflicts,
+                import_batch_id=import_batch_id,
+                merge_report_payload=merge_report_payload,
+            )
+
             merge_report_path = write_standardization_report(
                 merge_report_payload,
                 resolve_writable_destination(
@@ -776,6 +797,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             merge_report_csv_path = resolve_writable_destination(
                 STANDARDIZATION_REPORT_DIR / "merged_standardization_report.csv"
             )
+
             conflict_report_path = write_conflict_report_json(
                 conflict_report_payload,
                 resolve_writable_destination(
@@ -788,6 +810,25 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                     STANDARDIZATION_REPORT_DIR / "merged_conflict_report.csv"
                 ),
             )
+
+            executive_summary_path = write_summary_json(
+                executive_summary_payload,
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "executive_summary.json"
+                ),
+            )
+            analyst_summary_path = write_summary_json(
+                analyst_summary_payload,
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "analyst_summary.json"
+                ),
+            )
+            summary_table_files = write_summary_tables_csv(
+                merged_df=merged_df,
+                conflicts=merge_conflicts,
+                output_dir=STANDARDIZATION_REPORT_DIR,
+            )
+
             merge_helper_payload = {
                 "validation_outputs": {
                     "invalid_rows": 0,
@@ -826,6 +867,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "sources": list(prepared_sources.keys()),
                 "import_batch_id": import_batch_id,
             }
+
             merge_report = {
                 "path": str(merge_report_path),
                 "filename": merge_report_path.name,
@@ -835,6 +877,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "csv_download_url": f"/reports/{merge_report_csv_path.name}",
                 "summary": merge_report_payload,
             }
+
             conflict_report = {
                 "path": str(conflict_report_path),
                 "filename": conflict_report_path.name,
@@ -845,6 +888,23 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "summary": conflict_report_payload["summary"],
                 "conflicts": conflict_report_payload["conflicts"],
             }
+
+            summary_outputs = {
+                "executive": {
+                    "path": str(executive_summary_path),
+                    "filename": executive_summary_path.name,
+                    "download_url": f"/reports/{executive_summary_path.name}",
+                    "summary": executive_summary_payload,
+                },
+                "analyst": {
+                    "path": str(analyst_summary_path),
+                    "filename": analyst_summary_path.name,
+                    "download_url": f"/reports/{analyst_summary_path.name}",
+                    "summary": analyst_summary_payload,
+                },
+                "tables": summary_table_files,
+            }
+
         except Exception as exc:
             logger.exception(
                 "Merge stage failed for sources %s: %s",
@@ -867,6 +927,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
         "conflict_reports": {
             "merge": conflict_report,
         },
+        "summary_outputs": summary_outputs,
         "import_batch": {
             "import_batch_id": import_batch_id,
             "sources": list(standardized_by_source.keys()),
