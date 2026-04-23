@@ -49,9 +49,13 @@ type UploadResponse = {
     filename: string;
     path: string;
     download_url: string;
+    xlsx_filename?: string;
+    xlsx_download_url?: string;
+    batch_manifest_url?: string;
     record_count: number;
     sources: string[];
     import_batch_id?: string;
+    export_timestamp?: string;
   };
   merge_error?: string | null;
   summary_outputs?: {
@@ -153,6 +157,9 @@ export default function Home() {
   const [result, setResult] = useState<UploadResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [filterSource, setFilterSource] = useState("");
+  const [filterPhase, setFilterPhase] = useState("");
+  const [filterDeveloper, setFilterDeveloper] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1045,14 +1052,91 @@ export default function Home() {
                   {result.unified_dataset.record_count} merged rows from{" "}
                   {result.unified_dataset.sources.join(", ")}
                 </p>
-                <a
-                  className="report-button"
-                  href={`${backendBaseUrl}${result.unified_dataset.download_url}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Download merged CSV
-                </a>
+                {result.unified_dataset.import_batch_id && (
+                  <p className="muted">
+                    Batch ID: {result.unified_dataset.import_batch_id}
+                  </p>
+                )}
+                {result.unified_dataset.export_timestamp && (
+                  <p className="muted">
+                    Exported:{" "}
+                    {new Date(result.unified_dataset.export_timestamp).toLocaleString()}
+                  </p>
+                )}
+
+                <div className="filter-row">
+                  <label htmlFor="filter-source">Source</label>
+                  <select
+                    id="filter-source"
+                    value={filterSource}
+                    onChange={(e) => setFilterSource(e.target.value)}
+                  >
+                    <option value="">All sources</option>
+                    <option value="Adis">Adis only</option>
+                    <option value="GlobalData">GlobalData only</option>
+                  </select>
+
+                  <label htmlFor="filter-phase">Highest phase</label>
+                  <input
+                    id="filter-phase"
+                    type="text"
+                    value={filterPhase}
+                    onChange={(e) => setFilterPhase(e.target.value)}
+                    placeholder="e.g. Phase 3"
+                  />
+
+                  <label htmlFor="filter-developer">Developer</label>
+                  <input
+                    id="filter-developer"
+                    type="text"
+                    value={filterDeveloper}
+                    onChange={(e) => setFilterDeveloper(e.target.value)}
+                    placeholder="e.g. Pfizer"
+                  />
+                </div>
+
+                <div className="report-buttons">
+                  <a
+                    className="report-button"
+                    href={(() => {
+                      const params = new URLSearchParams({ format: "csv" });
+                      if (filterSource) params.set("source", filterSource);
+                      if (filterPhase) params.set("highest_phase", filterPhase);
+                      if (filterDeveloper) params.set("developer", filterDeveloper);
+                      return `${backendBaseUrl}${result.unified_dataset!.download_url}?${params.toString()}`;
+                    })()}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Download CSV
+                  </a>
+                  {result.unified_dataset.xlsx_download_url && (
+                    <a
+                      className="report-button"
+                      href={(() => {
+                        const params = new URLSearchParams({ format: "xlsx" });
+                        if (filterSource) params.set("source", filterSource);
+                        if (filterPhase) params.set("highest_phase", filterPhase);
+                        if (filterDeveloper) params.set("developer", filterDeveloper);
+                        return `${backendBaseUrl}${result.unified_dataset!.xlsx_download_url}?${params.toString()}`;
+                      })()}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Download XLSX
+                    </a>
+                  )}
+                  {result.unified_dataset.batch_manifest_url && (
+                    <a
+                      className="report-button"
+                      href={`${backendBaseUrl}${result.unified_dataset.batch_manifest_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Batch Manifest
+                    </a>
+                  )}
+                </div>
               </div>
             ) : null}
           </div>

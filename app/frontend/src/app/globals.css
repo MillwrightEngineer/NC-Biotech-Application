@@ -548,3 +548,29 @@ body {
 .report-buttons {
   margin-top: 12px;
 }
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.filter-row label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.filter-row select,
+.filter-row input[type="text"] {
+  padding: 5px 8px;
+  border: 1px solid #d0d9f0;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  background: #fff;
+  color: var(--foreground);
+  min-width: 140px;
+}
