@@ -247,6 +247,11 @@ body {
   text-decoration: none;
 }
 
+.export-button {
+  border: 0;
+  cursor: pointer;
+}
+
 .report-button:hover {
   background: #1f57d6;
 }
@@ -653,6 +658,10 @@ body {
   gap: 8px;
 }
 
+.dashboard-actions {
+  justify-content: flex-start;
+}
+
 .metric-card {
   min-height: 138px;
 }
@@ -850,5 +859,95 @@ body {
   .bar-row {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+}
+
+@media print {
+  :root {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  .page {
+    padding: 0;
+    display: block;
+  }
+
+  .panel,
+  .upload-card,
+  .summary-card,
+  .block-card,
+  .dashboard-header-card {
+    box-shadow: none;
+    border-color: #d7dce5;
+    background: #ffffff !important;
+  }
+
+  .panel {
+    width: 100%;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .app-nav,
+  .report-buttons,
+  .export-button {
+    display: none !important;
+  }
+
+  .dashboard-header-card {
+    margin-bottom: 12px;
+    padding: 0 0 12px;
+    border: 0;
+    border-bottom: 1px solid #d7dce5;
+    background: #ffffff;
+  }
+
+  .status-pill.status-accepted {
+    background: #e6f4ea !important;
+    color: #0f6b2a !important;
+    border: 1px solid #b9dec4;
+  }
+
+  .bar-track {
+    background: #eaf0fb !important;
+  }
+
+  .bar-fill {
+    background: linear-gradient(90deg, #2f6df6 0%, #5db3ff 100%) !important;
+  }
+
+  .donut-base {
+    stroke: #e8eef9 !important;
+  }
+
+  .legend-swatch {
+    border: 1px solid rgba(15, 27, 45, 0.12);
+  }
+
+  .dashboard-chart-grid,
+  .summary-grid,
+  .dashboard-main-grid,
+  .donut-layout {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .chart-card,
+  .summary-card,
+  .block-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

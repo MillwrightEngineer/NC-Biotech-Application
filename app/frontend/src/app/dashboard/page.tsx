@@ -214,6 +214,11 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const handleExportDashboard = () => {
+    if (typeof window === "undefined") return;
+    window.print();
+  };
+
   useEffect(() => {
     const savedDataset = readUnifiedDatasetSession();
     setDataset(savedDataset);
@@ -305,7 +310,7 @@ export default function DashboardPage() {
                   Counts below are calculated from the latest merged dataset export.
                 </p>
               </div>
-              <div className="dashboard-meta">
+              <div className="dashboard-meta dashboard-actions">
                 <span className="status-pill status-accepted">
                   {formatCount(dataset.record_count)} merged rows
                 </span>
@@ -315,6 +320,13 @@ export default function DashboardPage() {
                     {new Date(dataset.export_timestamp).toLocaleString("en-US")}
                   </span>
                 ) : null}
+                <button
+                  type="button"
+                  className="report-button export-button"
+                  onClick={handleExportDashboard}
+                >
+                  Export Dashboard
+                </button>
               </div>
             </div>
 
