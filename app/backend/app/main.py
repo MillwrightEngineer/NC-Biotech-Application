@@ -37,6 +37,7 @@ from .standardization_report import (
 from .summary_outputs import (
     build_analyst_summary,
     build_executive_summary,
+    build_visualization_summary,
     write_summary_json,
     write_summary_tables_csv,
 )
@@ -500,6 +501,34 @@ def get_merged_dataset(
         buffer,
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{stem}_filtered.csv"'},
+    )
+
+
+@app.get("/merged/{merged_filename}/visualization-summary")
+def get_merged_visualization_summary(merged_filename: str):
+    merged_path = UPLOAD_DIR / merged_filename
+    if not merged_path.exists():
+        raise HTTPException(status_code=404, detail="Merged dataset not found.")
+
+    try:
+        if merged_path.suffix.lower() == ".xlsx":
+            df = pd.read_excel(merged_path)
+        else:
+            df = pd.read_csv(merged_path)
+    except Exception as exc:
+        logger.exception(
+            "Failed to read merged dataset '%s' for visualization summary: %s",
+            merged_filename,
+            exc,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to read merged dataset for visualization summary.",
+        )
+
+    return build_visualization_summary(
+        merged_df=df,
+        merged_filename=merged_filename,
     )
 
 

@@ -324,3 +324,29 @@ def test_filter_invalid_format_returns_422():
     filename = payload["unified_dataset"]["filename"]
     response = client.get(f"/merged/{filename}?format=pdf")
     assert response.status_code == 422
+
+
+def test_visualization_summary_endpoint_returns_dashboard_payload():
+    payload = _upload_both()
+    filename = payload["unified_dataset"]["filename"]
+
+    response = client.get(f"/merged/{filename}/visualization-summary")
+
+    assert response.status_code == 200
+    summary = response.json()
+    assert summary["dataset"]["filename"] == filename
+    assert summary["metrics"]["total_merged_records"] == payload["unified_dataset"]["record_count"]
+    assert any(
+        row["highest_phase"] == "Phase I" and row["count"] == 1
+        for row in summary["charts"]["highest_phase"]
+    )
+    assert any(
+        row["route_of_admin"] == "Oral" and row["count"] == 2
+        for row in summary["charts"]["route_of_admin"]
+    )
+
+
+def test_visualization_summary_nonexistent_file_returns_404():
+    response = client.get("/merged/does_not_exist.csv/visualization-summary")
+
+    assert response.status_code == 404

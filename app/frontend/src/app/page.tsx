@@ -1,7 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { AppNavigation } from "@/components/AppNavigation";
+import {
+  persistUnifiedDatasetSession,
+  type UnifiedDatasetInfo,
+} from "@/lib/upload-session";
 
 type UploadResponse = {
   uploaded_files: Array<{
@@ -163,6 +170,11 @@ export default function Home() {
   const [filterDrugName, setFilterDrugName] = useState("");
   const [filterIndication, setFilterIndication] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!result?.unified_dataset) return;
+    persistUnifiedDatasetSession(result.unified_dataset as UnifiedDatasetInfo);
+  }, [result]);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSelectedFiles(Array.from(event.target.files ?? []));
@@ -333,6 +345,7 @@ export default function Home() {
   return (
     <main className="page">
       <section className="panel">
+        <AppNavigation />
         <div className="layout-grid">
           <div className="upload-card">
             <div className="upload-card-header">
@@ -1129,6 +1142,9 @@ export default function Home() {
                 </div>
 
                 <div className="report-buttons">
+                  <Link href="/dashboard" className="report-button">
+                    Open Visualizations
+                  </Link>
                   <a
                     className="report-button"
                     href={buildMergedDatasetDownloadUrl(
