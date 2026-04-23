@@ -534,3 +534,17 @@ body {
   background: var(--accent);
   transition: width 150ms ease;
 }
+
+.summary-card p {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.block-card .section-title:first-child {
+  margin-top: 0;
+}
+
+.report-buttons {
+  margin-top: 12px;
+}
