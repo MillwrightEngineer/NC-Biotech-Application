@@ -160,7 +160,8 @@ export default function Home() {
   const [filterSource, setFilterSource] = useState("");
   const [filterPhase, setFilterPhase] = useState("");
   const [filterDeveloper, setFilterDeveloper] = useState("");
-  const [filterDisease, setFilterDisease] = useState("");
+  const [filterDrugName, setFilterDrugName] = useState("");
+  const [filterIndication, setFilterIndication] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,7 +298,8 @@ export default function Home() {
     if (filterSource) params.set("source", filterSource);
     if (filterPhase) params.set("highest_phase", filterPhase);
     if (filterDeveloper) params.set("developer", filterDeveloper);
-    if (filterDisease) params.set("disease", filterDisease);
+    if (filterDrugName) params.set("drug_name", filterDrugName);
+    if (filterIndication) params.set("indication", filterIndication);
     return `${backendBaseUrl}${downloadUrl}?${params.toString()}`;
   };
 
@@ -1107,12 +1109,21 @@ export default function Home() {
                     placeholder="e.g. Pfizer"
                   />
 
-                  <label htmlFor="filter-disease">Disease</label>
+                  <label htmlFor="filter-drug-name">Drug name</label>
                   <input
-                    id="filter-disease"
+                    id="filter-drug-name"
                     type="text"
-                    value={filterDisease}
-                    onChange={(e) => setFilterDisease(e.target.value)}
+                    value={filterDrugName}
+                    onChange={(e) => setFilterDrugName(e.target.value)}
+                    placeholder="e.g. Ozempic"
+                  />
+
+                  <label htmlFor="filter-indication">Indication</label>
+                  <input
+                    id="filter-indication"
+                    type="text"
+                    value={filterIndication}
+                    onChange={(e) => setFilterIndication(e.target.value)}
                     placeholder="e.g. diabetes, obesity, oncology"
                   />
                 </div>

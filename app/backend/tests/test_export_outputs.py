@@ -216,21 +216,21 @@ def test_filter_by_highest_phase():
     assert df.iloc[0]["drug_name"] == "Drug Beta"
 
 
-def test_filter_by_disease_matches_indications():
+def test_filter_by_indication_matches_indications():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    response = client.get(f"/merged/{filename}?disease=Oncology")
+    response = client.get(f"/merged/{filename}?indication=Oncology")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
     assert len(df) == 1
     assert df.iloc[0]["drug_name"] == "Drug Gamma"
 
 
-def test_filter_by_disease_is_case_insensitive_and_reproducible():
+def test_filter_by_indication_is_case_insensitive_and_reproducible():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    first_response = client.get(f"/merged/{filename}?disease=cAnCeR")
-    second_response = client.get(f"/merged/{filename}?disease=cAnCeR")
+    first_response = client.get(f"/merged/{filename}?indication=cAnCeR")
+    second_response = client.get(f"/merged/{filename}?indication=cAnCeR")
     assert first_response.status_code == 200
     assert second_response.status_code == 200
 
@@ -241,24 +241,36 @@ def test_filter_by_disease_is_case_insensitive_and_reproducible():
     assert first_df.iloc[0]["drug_name"] == "Drug Alpha"
 
 
-def test_filter_by_disease_matches_drug_name():
+def test_filter_by_drug_name_matches_drug_name():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    response = client.get(f"/merged/{filename}?disease=alpha")
+    response = client.get(f"/merged/{filename}?drug_name=alpha")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
     assert len(df) == 1
     assert df.iloc[0]["drug_name"] == "Drug Alpha"
 
 
-def test_filter_by_disease_and_phase_combines_filters():
+def test_filter_by_indication_and_phase_combines_filters():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    response = client.get(f"/merged/{filename}?disease=Oncology&highest_phase=Phase III")
+    response = client.get(f"/merged/{filename}?indication=Oncology&highest_phase=Phase III")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
     assert len(df) == 1
     assert df.iloc[0]["drug_name"] == "Drug Gamma"
+
+
+def test_filter_by_drug_name_and_indication_combines_filters():
+    payload = _upload_both()
+    filename = payload["unified_dataset"]["filename"]
+    response = client.get(
+        f"/merged/{filename}?drug_name=alpha&indication=Cancer"
+    )
+    assert response.status_code == 200
+    df = pd.read_csv(BytesIO(response.content))
+    assert len(df) == 1
+    assert df.iloc[0]["drug_name"] == "Drug Alpha"
 
 
 def test_combined_filter_source_and_phase():
@@ -291,10 +303,10 @@ def test_filter_no_matching_rows_returns_empty_csv():
     assert len(df) == 0
 
 
-def test_filter_by_disease_no_matches_returns_empty_csv_with_schema():
+def test_filter_by_indication_no_matches_returns_empty_csv_with_schema():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    response = client.get(f"/merged/{filename}?disease=Diabetes")
+    response = client.get(f"/merged/{filename}?indication=Diabetes")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
     original_df = pd.read_csv(payload["unified_dataset"]["path"])

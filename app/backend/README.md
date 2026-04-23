@@ -24,8 +24,8 @@ Merged outputs include:
 - merged standardization report CSV
 
 `GET /merged/{merged_filename}` supports filtered exports for merged datasets, including
-`source`, `highest_phase`, `developer`, and `disease` (matched against canonical
-`drug_name` and `indications`) with CSV or XLSX output.
+`source`, `highest_phase`, `developer`, `drug_name`, and `indication` (matched against
+canonical `drug_name` and `indications`) with CSV or XLSX output.
 
 Report files are served through the existing download route:
 - `GET /reports/{report_filename}`
