@@ -1,13 +1,15 @@
 from pathlib import Path
 from io import BytesIO
 from typing import Annotated, Any
+import json
 import logging
 import sys
 import uuid
+from datetime import UTC, datetime
 
 import pandas as pd
-from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, UploadFile, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .schema_mapping import (
@@ -16,6 +18,7 @@ from .schema_mapping import (
     enforce_required_canonical_fields,
     enforce_required_source_fields,
     build_globaldata_multirow_dataframe,
+    get_canonical_columns,
     load_schema as load_schema_from_mapping,
     merge_standardized_dataframes,
 )
@@ -352,6 +355,26 @@ def _safe_write_failure_report(report_name: str, failed_rows_full: list[dict]) -
         return None
 
 
+def _validate_export(path: Path, expected_rows: int, expected_columns: list[str]) -> list[str]:
+    issues: list[str] = []
+    if not path.exists():
+        issues.append("Export file was not created.")
+        return issues
+    if path.stat().st_size == 0:
+        issues.append("Export file is empty.")
+        return issues
+    try:
+        df = pd.read_csv(path) if path.suffix == ".csv" else pd.read_excel(path)
+        if len(df) != expected_rows:
+            issues.append(f"Row count mismatch: expected {expected_rows}, got {len(df)}.")
+        missing_cols = [c for c in expected_columns if c not in df.columns]
+        if missing_cols:
+            issues.append(f"Missing columns: {', '.join(missing_cols)}.")
+    except Exception as exc:
+        issues.append(f"Could not validate export file: {exc}")
+    return issues
+
+
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
     candidate_paths = [
@@ -365,11 +388,60 @@ def get_report(report_filename: str):
 
 
 @app.get("/merged/{merged_filename}")
-def get_merged_dataset(merged_filename: str):
+def get_merged_dataset(
+    merged_filename: str,
+    format: str = Query(default="csv", pattern="^(csv|xlsx)$"),
+    source: str | None = Query(default=None),
+    highest_phase: str | None = Query(default=None),
+    developer: str | None = Query(default=None),
+):
     merged_path = UPLOAD_DIR / merged_filename
     if not merged_path.exists():
         raise HTTPException(status_code=404, detail="Merged dataset not found.")
-    return FileResponse(merged_path)
+
+    filters_active = any([source, highest_phase, developer])
+    if not filters_active:
+        return FileResponse(merged_path)
+
+    try:
+        df = pd.read_csv(merged_path)
+    except Exception as exc:
+        logger.exception("Failed to read merged dataset '%s': %s", merged_filename, exc)
+        raise HTTPException(status_code=500, detail="Failed to read merged dataset.")
+
+    original_count = len(df)
+
+    if source:
+        df = df[df["source_datasets"].astype(str).str.contains(source, case=False, na=False)]
+    if highest_phase:
+        df = df[df["highest_phase"].astype(str).str.lower() == highest_phase.strip().lower()]
+    if developer:
+        df = df[df["developer"].astype(str).str.lower() == developer.strip().lower()]
+
+    logger.info(
+        "Filtered merged dataset '%s': %d → %d rows (source=%r, highest_phase=%r, developer=%r)",
+        merged_filename, original_count, len(df), source, highest_phase, developer,
+    )
+
+    stem = Path(merged_filename).stem
+    if format == "xlsx":
+        buffer = BytesIO()
+        df.to_excel(buffer, index=False, engine="openpyxl")
+        buffer.seek(0)
+        return StreamingResponse(
+            buffer,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{stem}_export.xlsx"'},
+        )
+
+    buffer = BytesIO()
+    df.to_csv(buffer, index=False)
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{stem}_filtered.csv"'},
+    )
 
 
 def write_validated_file(extension: str, df: pd.DataFrame, destination: Path):
@@ -756,8 +828,43 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             }
 
             merged_df = merge_standardized_dataframes(prepared_sources, SCHEMA)
+
+            # Add export timestamp and enforce consistent column ordering
+            export_timestamp = datetime.now(UTC).isoformat()
+            export_df = merged_df.copy()
+            export_df["export_timestamp"] = export_timestamp
+            canonical_cols = [c for c in get_canonical_columns(SCHEMA) if c in export_df.columns]
+            extra_cols = [c for c in export_df.columns if c not in canonical_cols and c != "export_timestamp"]
+            ordered_cols = canonical_cols + extra_cols + ["export_timestamp"]
+            export_df = export_df[[c for c in ordered_cols if c in export_df.columns]]
+
             unified_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.csv")
-            merged_df.to_csv(unified_path, index=False)
+            export_df.to_csv(unified_path, index=False)
+
+            unified_xlsx_path = resolve_writable_destination(UPLOAD_DIR / "unified_dataset.xlsx")
+            export_df.to_excel(unified_xlsx_path, index=False, engine="openpyxl")
+
+            canonical_columns_for_validation = get_canonical_columns(SCHEMA)
+            for export_path in (unified_path, unified_xlsx_path):
+                issues = _validate_export(export_path, len(export_df), canonical_columns_for_validation)
+                if issues:
+                    logger.warning("Export validation issues for '%s': %s", export_path.name, "; ".join(issues))
+
+            manifest = {
+                "import_batch_id": import_batch_id,
+                "generated_at": export_timestamp,
+                "sources": list(prepared_sources.keys()),
+                "record_count": int(len(export_df)),
+                "source_record_counts": {s: int(len(df)) for s, df in prepared_sources.items()},
+                "export_files": {
+                    "csv": unified_path.name,
+                    "xlsx": unified_xlsx_path.name,
+                },
+            }
+            manifest_path = resolve_writable_destination(
+                REPORT_DIR / f"batch_manifest_{import_batch_id}.json"
+            )
+            manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
             merge_report_payload = build_merge_report(
                 standardized_by_source=prepared_sources,
@@ -863,9 +970,13 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                 "filename": unified_path.name,
                 "path": str(unified_path),
                 "download_url": f"/merged/{unified_path.name}",
-                "record_count": int(merged_df.shape[0]),
+                "xlsx_filename": unified_xlsx_path.name,
+                "xlsx_download_url": f"/merged/{unified_xlsx_path.name}",
+                "batch_manifest_url": f"/reports/{manifest_path.name}",
+                "record_count": int(export_df.shape[0]),
                 "sources": list(prepared_sources.keys()),
                 "import_batch_id": import_batch_id,
+                "export_timestamp": export_timestamp,
             }
 
             merge_report = {
