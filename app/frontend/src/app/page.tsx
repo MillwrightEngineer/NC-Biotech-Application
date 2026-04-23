@@ -51,8 +51,97 @@ type UploadResponse = {
     download_url: string;
     record_count: number;
     sources: string[];
+    import_batch_id?: string;
   };
   merge_error?: string | null;
+  summary_outputs?: {
+    executive?: {
+      path?: string;
+      filename?: string;
+      download_url?: string;
+      summary?: {
+        generated_at?: string;
+        import_batch_id?: string;
+        merged_record_count?: number;
+        conflict_count?: number;
+        records_with_conflicts?: number;
+        source_record_counts?: Record<string, number>;
+        source_mix?: Array<{
+          source: string;
+          count: number;
+        }>;
+        top_stages?: Array<{
+          highest_phase: string;
+          count: number;
+        }>;
+        top_indications?: Array<{
+          indication: string;
+          count: number;
+        }>;
+        top_companies?: Array<{
+          developer: string;
+          count: number;
+        }>;
+      };
+    };
+    analyst?: {
+      path?: string;
+      filename?: string;
+      download_url?: string;
+      summary?: {
+        generated_at?: string;
+        import_batch_id?: string;
+        batch_summary?: {
+          source_record_counts?: Record<string, number>;
+          input_record_count?: number;
+          merged_record_count?: number;
+          records_collapsed_during_merge?: number;
+        };
+        counts?: {
+          by_stage?: Array<{
+            highest_phase: string;
+            count: number;
+          }>;
+          by_indication?: Array<{
+            indication: string;
+            count: number;
+          }>;
+          by_company?: Array<{
+            developer: string;
+            count: number;
+          }>;
+          by_source?: Array<{
+            source: string;
+            count: number;
+          }>;
+        };
+        conflicts?: {
+          total_conflicts?: number;
+          records_with_conflicts?: number;
+          by_field?: Array<{
+            field_name: string;
+            count: number;
+          }>;
+          by_type?: Array<{
+            conflict_type: string;
+            count: number;
+          }>;
+          by_severity?: Array<{
+            severity: string;
+            count: number;
+          }>;
+        };
+      };
+    };
+    tables?: Record<
+      string,
+      {
+        path?: string;
+        filename?: string;
+        download_url?: string;
+      }
+    >;
+  };
 };
 
 export default function Home() {
@@ -186,6 +275,37 @@ export default function Home() {
     }
     const precision = value >= 100 ? 0 : value >= 10 ? 1 : 2;
     return `${value.toFixed(precision)} ${units[unitIndex]}`;
+  };
+
+  const executiveSummary = result?.summary_outputs?.executive?.summary;
+  const analystSummary = result?.summary_outputs?.analyst?.summary;
+  const summaryTables = result?.summary_outputs?.tables ?? {};
+
+  const renderKeyValueRows = (rows: Record<string, number> | undefined) => {
+    if (!rows || Object.keys(rows).length === 0) {
+      return <p className="muted">No data available.</p>;
+    }
+
+    return (
+      <div className="table-wrap">
+        <table className="upload-table">
+          <thead>
+            <tr>
+              <th>Label</th>
+              <th>Count</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(rows).map(([label, count]) => (
+              <tr key={label}>
+                <td>{label}</td>
+                <td>{count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
   };
 
   return (
@@ -506,6 +626,414 @@ export default function Home() {
                     className="progress-fill"
                     style={{ width: `${uploadProgress}%` }}
                   />
+                </div>
+              </div>
+            ) : null}
+
+                        {executiveSummary ? (
+              <div className="block-card">
+                <div className="section-title">Executive Summary</div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Merged Records</div>
+                    <p>{executiveSummary.merged_record_count ?? 0}</p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Total Conflicts</div>
+                    <p>{executiveSummary.conflict_count ?? 0}</p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Records with Conflicts</div>
+                    <p>{executiveSummary.records_with_conflicts ?? 0}</p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Import Batch</div>
+                    <p>{executiveSummary.import_batch_id ?? "—"}</p>
+                  </div>
+                </div>
+
+                <div className="block-card subtle">
+                  <div className="section-title">Source Record Counts</div>
+                  {renderKeyValueRows(executiveSummary.source_record_counts)}
+                </div>
+
+                <div className="block-card subtle">
+                  <div className="section-title">Source Mix</div>
+                  {executiveSummary.source_mix &&
+                  executiveSummary.source_mix.length > 0 ? (
+                    <div className="table-wrap">
+                      <table className="upload-table">
+                        <thead>
+                          <tr>
+                            <th>Source</th>
+                            <th>Count</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {executiveSummary.source_mix.map((row) => (
+                            <tr key={row.source}>
+                              <td>{row.source}</td>
+                              <td>{row.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="muted">No source mix available.</p>
+                  )}
+                </div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Top Stages</div>
+                    {executiveSummary.top_stages &&
+                    executiveSummary.top_stages.length > 0 ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Stage</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {executiveSummary.top_stages.map((row) => (
+                              <tr key={row.highest_phase}>
+                                <td>{row.highest_phase}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No stage data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Top Indications</div>
+                    {executiveSummary.top_indications &&
+                    executiveSummary.top_indications.length > 0 ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Indication</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {executiveSummary.top_indications.map((row) => (
+                              <tr key={row.indication}>
+                                <td>{row.indication}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No indication data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Top Companies</div>
+                    {executiveSummary.top_companies &&
+                    executiveSummary.top_companies.length > 0 ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Company</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {executiveSummary.top_companies.map((row) => (
+                              <tr key={row.developer}>
+                                <td>{row.developer}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No company data available.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="report-buttons">
+                  {result?.summary_outputs?.executive?.download_url ? (
+                    <a
+                      className="report-button"
+                      href={`${backendBaseUrl}${result.summary_outputs.executive.download_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Download Executive JSON
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+                        {analystSummary ? (
+              <div className="block-card">
+                <div className="section-title">Analyst Summary</div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Input Records</div>
+                    <p>{analystSummary.batch_summary?.input_record_count ?? 0}</p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Merged Records</div>
+                    <p>{analystSummary.batch_summary?.merged_record_count ?? 0}</p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Collapsed During Merge</div>
+                    <p>
+                      {analystSummary.batch_summary?.records_collapsed_during_merge ?? 0}
+                    </p>
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Conflict Count</div>
+                    <p>{analystSummary.conflicts?.total_conflicts ?? 0}</p>
+                  </div>
+                </div>
+
+                <div className="block-card subtle">
+                  <div className="section-title">Batch Source Record Counts</div>
+                  {renderKeyValueRows(
+                    analystSummary.batch_summary?.source_record_counts
+                  )}
+                </div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Counts by Stage</div>
+                    {analystSummary.counts?.by_stage?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Stage</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.counts.by_stage.map((row) => (
+                              <tr key={row.highest_phase}>
+                                <td>{row.highest_phase}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No stage data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Counts by Indication</div>
+                    {analystSummary.counts?.by_indication?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Indication</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.counts.by_indication.map((row) => (
+                              <tr key={row.indication}>
+                                <td>{row.indication}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No indication data available.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Counts by Company</div>
+                    {analystSummary.counts?.by_company?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Company</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.counts.by_company.map((row) => (
+                              <tr key={row.developer}>
+                                <td>{row.developer}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No company data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Counts by Source</div>
+                    {analystSummary.counts?.by_source?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Source</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.counts.by_source.map((row) => (
+                              <tr key={row.source}>
+                                <td>{row.source}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No source data available.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="summary-grid">
+                  <div className="summary-card">
+                    <div className="section-title">Conflicts by Field</div>
+                    {analystSummary.conflicts?.by_field?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Field</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.conflicts.by_field.map((row) => (
+                              <tr key={row.field_name}>
+                                <td>{row.field_name}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No conflict-by-field data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Conflicts by Type</div>
+                    {analystSummary.conflicts?.by_type?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Type</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.conflicts.by_type.map((row) => (
+                              <tr key={row.conflict_type}>
+                                <td>{row.conflict_type}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No conflict-by-type data available.</p>
+                    )}
+                  </div>
+
+                  <div className="summary-card">
+                    <div className="section-title">Conflicts by Severity</div>
+                    {analystSummary.conflicts?.by_severity?.length ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
+                          <thead>
+                            <tr>
+                              <th>Severity</th>
+                              <th>Count</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analystSummary.conflicts.by_severity.map((row) => (
+                              <tr key={row.severity}>
+                                <td>{row.severity}</td>
+                                <td>{row.count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="muted">No conflict-by-severity data available.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="report-buttons">
+                  {result?.summary_outputs?.analyst?.download_url ? (
+                    <a
+                      className="report-button"
+                      href={`${backendBaseUrl}${result.summary_outputs.analyst.download_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Download Analyst JSON
+                    </a>
+                  ) : null}
+
+                  {Object.entries(summaryTables).map(([key, table]) =>
+                    table.download_url ? (
+                      <a
+                        key={key}
+                        className="report-button"
+                        href={`${backendBaseUrl}${table.download_url}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {table.filename ?? key}
+                      </a>
+                    ) : null
+                  )}
                 </div>
               </div>
             ) : null}
