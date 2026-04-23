@@ -160,6 +160,7 @@ export default function Home() {
   const [filterSource, setFilterSource] = useState("");
   const [filterPhase, setFilterPhase] = useState("");
   const [filterDeveloper, setFilterDeveloper] = useState("");
+  const [filterDisease, setFilterDisease] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -287,6 +288,18 @@ export default function Home() {
   const executiveSummary = result?.summary_outputs?.executive?.summary;
   const analystSummary = result?.summary_outputs?.analyst?.summary;
   const summaryTables = result?.summary_outputs?.tables ?? {};
+
+  const buildMergedDatasetDownloadUrl = (
+    downloadUrl: string,
+    format: "csv" | "xlsx"
+  ) => {
+    const params = new URLSearchParams({ format });
+    if (filterSource) params.set("source", filterSource);
+    if (filterPhase) params.set("highest_phase", filterPhase);
+    if (filterDeveloper) params.set("developer", filterDeveloper);
+    if (filterDisease) params.set("disease", filterDisease);
+    return `${backendBaseUrl}${downloadUrl}?${params.toString()}`;
+  };
 
   const renderKeyValueRows = (rows: Record<string, number> | undefined) => {
     if (!rows || Object.keys(rows).length === 0) {
@@ -1093,18 +1106,24 @@ export default function Home() {
                     onChange={(e) => setFilterDeveloper(e.target.value)}
                     placeholder="e.g. Pfizer"
                   />
+
+                  <label htmlFor="filter-disease">Disease</label>
+                  <input
+                    id="filter-disease"
+                    type="text"
+                    value={filterDisease}
+                    onChange={(e) => setFilterDisease(e.target.value)}
+                    placeholder="e.g. diabetes, obesity, oncology"
+                  />
                 </div>
 
                 <div className="report-buttons">
                   <a
                     className="report-button"
-                    href={(() => {
-                      const params = new URLSearchParams({ format: "csv" });
-                      if (filterSource) params.set("source", filterSource);
-                      if (filterPhase) params.set("highest_phase", filterPhase);
-                      if (filterDeveloper) params.set("developer", filterDeveloper);
-                      return `${backendBaseUrl}${result.unified_dataset!.download_url}?${params.toString()}`;
-                    })()}
+                    href={buildMergedDatasetDownloadUrl(
+                      result.unified_dataset.download_url,
+                      "csv"
+                    )}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -1113,13 +1132,10 @@ export default function Home() {
                   {result.unified_dataset.xlsx_download_url && (
                     <a
                       className="report-button"
-                      href={(() => {
-                        const params = new URLSearchParams({ format: "xlsx" });
-                        if (filterSource) params.set("source", filterSource);
-                        if (filterPhase) params.set("highest_phase", filterPhase);
-                        if (filterDeveloper) params.set("developer", filterDeveloper);
-                        return `${backendBaseUrl}${result.unified_dataset!.xlsx_download_url}?${params.toString()}`;
-                      })()}
+                      href={buildMergedDatasetDownloadUrl(
+                        result.unified_dataset.xlsx_download_url,
+                        "xlsx"
+                      )}
                       target="_blank"
                       rel="noreferrer"
                     >

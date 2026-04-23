@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 from io import BytesIO
 from typing import Annotated, Any
@@ -375,6 +376,46 @@ def _validate_export(path: Path, expected_rows: int, expected_columns: list[str]
     return issues
 
 
+def _normalize_filter_text(value: Any) -> str:
+    if value is None or pd.isna(value):
+        return ""
+    return str(value).strip().lower()
+
+
+def _parse_list_like_cell(value: Any) -> list[str]:
+    if value is None or pd.isna(value):
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        raw_value = value.strip()
+        if not raw_value:
+            return []
+        try:
+            parsed = ast.literal_eval(raw_value)
+        except (ValueError, SyntaxError):
+            parsed = None
+        if isinstance(parsed, list):
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        return [part.strip() for part in raw_value.split(";") if part.strip()]
+    return [str(value).strip()]
+
+
+def _matches_disease_filter(row: pd.Series, disease_query: str) -> bool:
+    normalized_query = _normalize_filter_text(disease_query)
+    if not normalized_query:
+        return True
+
+    if normalized_query in _normalize_filter_text(row.get("drug_name")):
+        return True
+
+    for indication in _parse_list_like_cell(row.get("indications")):
+        if normalized_query in indication.lower():
+            return True
+
+    return False
+
+
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
     candidate_paths = [
@@ -394,12 +435,13 @@ def get_merged_dataset(
     source: str | None = Query(default=None),
     highest_phase: str | None = Query(default=None),
     developer: str | None = Query(default=None),
+    disease: str | None = Query(default=None),
 ):
     merged_path = UPLOAD_DIR / merged_filename
     if not merged_path.exists():
         raise HTTPException(status_code=404, detail="Merged dataset not found.")
 
-    filters_active = any([source, highest_phase, developer])
+    filters_active = any([source, highest_phase, developer, disease])
     if not filters_active:
         return FileResponse(merged_path)
 
@@ -417,6 +459,8 @@ def get_merged_dataset(
         df = df[df["highest_phase"].astype(str).str.lower() == highest_phase.strip().lower()]
     if developer:
         df = df[df["developer"].astype(str).str.lower() == developer.strip().lower()]
+    if disease:
+        df = df[df.apply(lambda row: _matches_disease_filter(row, disease), axis=1)]
 
     logger.info(
         "Filtered merged dataset '%s': %d → %d rows (source=%r, highest_phase=%r, developer=%r)",
