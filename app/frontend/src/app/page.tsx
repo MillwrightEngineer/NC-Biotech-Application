@@ -1,7 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { AppNavigation } from "@/components/AppNavigation";
+import {
+  persistUnifiedDatasetSession,
+  type UnifiedDatasetInfo,
+} from "@/lib/upload-session";
+
+const MAX_COUNT_ROWS = 10;
 
 type UploadResponse = {
   uploaded_files: Array<{
@@ -164,6 +173,11 @@ export default function Home() {
   const [filterIndication, setFilterIndication] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!result?.unified_dataset) return;
+    persistUnifiedDatasetSession(result.unified_dataset as UnifiedDatasetInfo);
+  }, [result]);
+
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSelectedFiles(Array.from(event.target.files ?? []));
     setResult(null);
@@ -289,6 +303,50 @@ export default function Home() {
   const executiveSummary = result?.summary_outputs?.executive?.summary;
   const analystSummary = result?.summary_outputs?.analyst?.summary;
   const summaryTables = result?.summary_outputs?.tables ?? {};
+  const limitedExecutiveSourceMix = executiveSummary?.source_mix?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedExecutiveTopStages = executiveSummary?.top_stages?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedExecutiveTopIndications = executiveSummary?.top_indications?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedExecutiveTopCompanies = executiveSummary?.top_companies?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedAnalystByStage = analystSummary?.counts?.by_stage?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedAnalystByIndication = analystSummary?.counts?.by_indication?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedAnalystByCompany = analystSummary?.counts?.by_company?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedAnalystBySource = analystSummary?.counts?.by_source?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedConflictsByField = analystSummary?.conflicts?.by_field?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedConflictsByType = analystSummary?.conflicts?.by_type?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
+  const limitedConflictsBySeverity = analystSummary?.conflicts?.by_severity?.slice(
+    0,
+    MAX_COUNT_ROWS
+  );
 
   const buildMergedDatasetDownloadUrl = (
     downloadUrl: string,
@@ -333,6 +391,7 @@ export default function Home() {
   return (
     <main className="page">
       <section className="panel">
+        <AppNavigation />
         <div className="layout-grid">
           <div className="upload-card">
             <div className="upload-card-header">
@@ -685,10 +744,10 @@ export default function Home() {
 
                 <div className="block-card subtle">
                   <div className="section-title">Source Mix</div>
-                  {executiveSummary.source_mix &&
-                  executiveSummary.source_mix.length > 0 ? (
-                    <div className="table-wrap">
-                      <table className="upload-table">
+                    {limitedExecutiveSourceMix &&
+                    limitedExecutiveSourceMix.length > 0 ? (
+                      <div className="table-wrap">
+                        <table className="upload-table">
                         <thead>
                           <tr>
                             <th>Source</th>
@@ -696,10 +755,10 @@ export default function Home() {
                           </tr>
                         </thead>
                         <tbody>
-                          {executiveSummary.source_mix.map((row) => (
-                            <tr key={row.source}>
-                              <td>{row.source}</td>
-                              <td>{row.count}</td>
+                            {limitedExecutiveSourceMix.map((row) => (
+                              <tr key={row.source}>
+                                <td>{row.source}</td>
+                                <td>{row.count}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -713,8 +772,8 @@ export default function Home() {
                 <div className="summary-grid">
                   <div className="summary-card">
                     <div className="section-title">Top Stages</div>
-                    {executiveSummary.top_stages &&
-                    executiveSummary.top_stages.length > 0 ? (
+                    {limitedExecutiveTopStages &&
+                    limitedExecutiveTopStages.length > 0 ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -724,7 +783,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {executiveSummary.top_stages.map((row) => (
+                            {limitedExecutiveTopStages.map((row) => (
                               <tr key={row.highest_phase}>
                                 <td>{row.highest_phase}</td>
                                 <td>{row.count}</td>
@@ -740,8 +799,8 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Top Indications</div>
-                    {executiveSummary.top_indications &&
-                    executiveSummary.top_indications.length > 0 ? (
+                    {limitedExecutiveTopIndications &&
+                    limitedExecutiveTopIndications.length > 0 ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -751,7 +810,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {executiveSummary.top_indications.map((row) => (
+                            {limitedExecutiveTopIndications.map((row) => (
                               <tr key={row.indication}>
                                 <td>{row.indication}</td>
                                 <td>{row.count}</td>
@@ -767,8 +826,8 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Top Companies</div>
-                    {executiveSummary.top_companies &&
-                    executiveSummary.top_companies.length > 0 ? (
+                    {limitedExecutiveTopCompanies &&
+                    limitedExecutiveTopCompanies.length > 0 ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -778,7 +837,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {executiveSummary.top_companies.map((row) => (
+                            {limitedExecutiveTopCompanies.map((row) => (
                               <tr key={row.developer}>
                                 <td>{row.developer}</td>
                                 <td>{row.count}</td>
@@ -846,7 +905,7 @@ export default function Home() {
                 <div className="summary-grid">
                   <div className="summary-card">
                     <div className="section-title">Counts by Stage</div>
-                    {analystSummary.counts?.by_stage?.length ? (
+                    {limitedAnalystByStage?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -856,7 +915,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.counts.by_stage.map((row) => (
+                            {limitedAnalystByStage.map((row) => (
                               <tr key={row.highest_phase}>
                                 <td>{row.highest_phase}</td>
                                 <td>{row.count}</td>
@@ -872,7 +931,7 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Counts by Indication</div>
-                    {analystSummary.counts?.by_indication?.length ? (
+                    {limitedAnalystByIndication?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -882,7 +941,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.counts.by_indication.map((row) => (
+                            {limitedAnalystByIndication.map((row) => (
                               <tr key={row.indication}>
                                 <td>{row.indication}</td>
                                 <td>{row.count}</td>
@@ -900,7 +959,7 @@ export default function Home() {
                 <div className="summary-grid">
                   <div className="summary-card">
                     <div className="section-title">Counts by Company</div>
-                    {analystSummary.counts?.by_company?.length ? (
+                    {limitedAnalystByCompany?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -910,7 +969,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.counts.by_company.map((row) => (
+                            {limitedAnalystByCompany.map((row) => (
                               <tr key={row.developer}>
                                 <td>{row.developer}</td>
                                 <td>{row.count}</td>
@@ -926,7 +985,7 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Counts by Source</div>
-                    {analystSummary.counts?.by_source?.length ? (
+                    {limitedAnalystBySource?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -936,7 +995,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.counts.by_source.map((row) => (
+                            {limitedAnalystBySource.map((row) => (
                               <tr key={row.source}>
                                 <td>{row.source}</td>
                                 <td>{row.count}</td>
@@ -954,7 +1013,7 @@ export default function Home() {
                 <div className="summary-grid">
                   <div className="summary-card">
                     <div className="section-title">Conflicts by Field</div>
-                    {analystSummary.conflicts?.by_field?.length ? (
+                    {limitedConflictsByField?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -964,7 +1023,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.conflicts.by_field.map((row) => (
+                            {limitedConflictsByField.map((row) => (
                               <tr key={row.field_name}>
                                 <td>{row.field_name}</td>
                                 <td>{row.count}</td>
@@ -980,7 +1039,7 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Conflicts by Type</div>
-                    {analystSummary.conflicts?.by_type?.length ? (
+                    {limitedConflictsByType?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -990,7 +1049,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.conflicts.by_type.map((row) => (
+                            {limitedConflictsByType.map((row) => (
                               <tr key={row.conflict_type}>
                                 <td>{row.conflict_type}</td>
                                 <td>{row.count}</td>
@@ -1006,7 +1065,7 @@ export default function Home() {
 
                   <div className="summary-card">
                     <div className="section-title">Conflicts by Severity</div>
-                    {analystSummary.conflicts?.by_severity?.length ? (
+                    {limitedConflictsBySeverity?.length ? (
                       <div className="table-wrap">
                         <table className="upload-table">
                           <thead>
@@ -1016,7 +1075,7 @@ export default function Home() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analystSummary.conflicts.by_severity.map((row) => (
+                            {limitedConflictsBySeverity.map((row) => (
                               <tr key={row.severity}>
                                 <td>{row.severity}</td>
                                 <td>{row.count}</td>
@@ -1129,6 +1188,9 @@ export default function Home() {
                 </div>
 
                 <div className="report-buttons">
+                  <Link href="/dashboard" className="report-button">
+                    Open Visualizations
+                  </Link>
                   <a
                     className="report-button"
                     href={buildMergedDatasetDownloadUrl(

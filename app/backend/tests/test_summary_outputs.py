@@ -3,6 +3,8 @@ import pandas as pd
 from app.summary_outputs import (
     build_analyst_summary,
     build_executive_summary,
+    build_visualization_summary,
+    parse_list_like_value,
     summarize_conflicts,
     summarize_list_counts,
     summarize_source_counts,
@@ -25,6 +27,14 @@ def test_summarize_list_counts_explodes_indications():
 
     assert {"indication": "Oncology", "count": 2} in result
     assert {"indication": "Lung Cancer", "count": 1} in result
+
+
+def test_parse_list_like_value_handles_stringified_lists_and_semicolons():
+    assert parse_list_like_value("['Oral', 'IV']") == ["Oral", "IV"]
+    assert parse_list_like_value("Oncology; Rare disease") == [
+        "Oncology",
+        "Rare disease",
+    ]
 
 
 def test_summarize_source_counts_buckets_sources():
@@ -144,3 +154,53 @@ def test_build_analyst_summary_returns_batch_summary():
     assert "by_indication" in result["counts"]
     assert "by_company" in result["counts"]
     assert "by_source" in result["counts"]
+
+
+def test_build_visualization_summary_returns_chart_ready_counts():
+    merged_df = pd.DataFrame(
+        {
+            "drug_name": ["Drug A", "Drug B", "Drug A"],
+            "highest_phase": ["Phase I", "Phase II", ""],
+            "indication_phases": [
+                "['Oncology - Phase I', 'Immunology - Phase II']",
+                "Cardiology - Phase II; Rare disease - Preclinical",
+                None,
+            ],
+            "mechanisms_of_action": [
+                "['Inhibitor']",
+                "Agonist; Inhibitor",
+                "",
+            ],
+            "route_of_admin": [
+                "['Oral']",
+                "IV; Oral",
+                None,
+            ],
+        }
+    )
+
+    result = build_visualization_summary(
+        merged_df=merged_df,
+        merged_filename="unified_dataset.csv",
+    )
+
+    assert result["metrics"]["total_merged_records"] == 3
+    assert result["metrics"]["unique_drugs"] == 2
+    assert result["metrics"]["unique_highest_phases"] == 2
+    assert result["metrics"]["records_with_missing_key_visualization_fields"] == 1
+    assert any(
+        row["highest_phase"] == "Phase I" and row["count"] == 1
+        for row in result["charts"]["highest_phase"]
+    )
+    assert any(
+        row["indication_phase"] == "Oncology - Phase I" and row["count"] == 1
+        for row in result["charts"]["indication_phases"]
+    )
+    assert any(
+        row["mechanism_of_action"] == "Inhibitor" and row["count"] == 2
+        for row in result["charts"]["mechanisms_of_action"]
+    )
+    assert any(
+        row["route_of_admin"] == "Oral" and row["count"] == 2
+        for row in result["charts"]["route_of_admin"]
+    )
