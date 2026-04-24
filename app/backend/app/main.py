@@ -447,12 +447,23 @@ def get_merged_dataset(
     if not merged_path.exists():
         raise HTTPException(status_code=404, detail="Merged dataset not found.")
 
+    requested_suffix = merged_path.suffix.lower()
+    effective_format = "xlsx" if requested_suffix == ".xlsx" else format
+
     filters_active = any([source, highest_phase, developer, drug_name, indication])
     if not filters_active:
-        return FileResponse(merged_path)
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if effective_format == "xlsx"
+            else "text/csv"
+        )
+        return FileResponse(merged_path, media_type=media_type)
 
     try:
-        df = pd.read_csv(merged_path)
+        if requested_suffix == ".xlsx":
+            df = pd.read_excel(merged_path)
+        else:
+            df = pd.read_csv(merged_path)
     except Exception as exc:
         logger.exception("Failed to read merged dataset '%s': %s", merged_filename, exc)
         raise HTTPException(status_code=500, detail="Failed to read merged dataset.")
@@ -483,7 +494,7 @@ def get_merged_dataset(
     )
 
     stem = Path(merged_filename).stem
-    if format == "xlsx":
+    if effective_format == "xlsx":
         buffer = BytesIO()
         df.to_excel(buffer, index=False, engine="openpyxl")
         buffer.seek(0)
