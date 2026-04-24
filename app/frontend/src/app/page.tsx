@@ -63,6 +63,8 @@ type UploadResponse = {
       path?: string;
       filename?: string;
       download_url?: string;
+      txt_filename?: string;
+      txt_download_url?: string;
       summary?: {
         generated_at?: string;
         import_batch_id?: string;
@@ -92,6 +94,8 @@ type UploadResponse = {
       path?: string;
       filename?: string;
       download_url?: string;
+      txt_filename?: string;
+      txt_download_url?: string;
       summary?: {
         generated_at?: string;
         import_batch_id?: string;
@@ -804,6 +808,16 @@ export default function Home() {
                       Download Executive JSON
                     </a>
                   ) : null}
+                  {result?.summary_outputs?.executive?.txt_download_url ? (
+                    <a
+                      className="report-button"
+                      href={`${backendBaseUrl}${result.summary_outputs.executive.txt_download_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Download Executive TXT
+                    </a>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -1040,6 +1054,16 @@ export default function Home() {
                       rel="noreferrer"
                     >
                       Download Analyst JSON
+                    </a>
+                  ) : null}
+                  {result?.summary_outputs?.analyst?.txt_download_url ? (
+                    <a
+                      className="report-button"
+                      href={`${backendBaseUrl}${result.summary_outputs.analyst.txt_download_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Download Analyst TXT
                     </a>
                   ) : null}
 

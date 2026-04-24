@@ -324,3 +324,25 @@ def test_filter_invalid_format_returns_422():
     filename = payload["unified_dataset"]["filename"]
     response = client.get(f"/merged/{filename}?format=pdf")
     assert response.status_code == 422
+
+def test_summary_txt_files_are_created_and_downloadable():
+    payload = _upload_both()
+
+    executive = payload["summary_outputs"]["executive"]
+    analyst = payload["summary_outputs"]["analyst"]
+
+    executive_response = client.get(executive["txt_download_url"])
+    analyst_response = client.get(analyst["txt_download_url"])
+
+    assert executive_response.status_code == 200
+    assert analyst_response.status_code == 200
+
+    executive_text = executive_response.text
+    analyst_text = analyst_response.text
+
+    assert "EXECUTIVE SUMMARY" in executive_text
+    assert "Generated At:" in executive_text
+    assert "Import Batch ID:" in executive_text
+
+    assert "ANALYST SUMMARY" in analyst_text
+    assert "Total Conflicts:" in analyst_text

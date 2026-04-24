@@ -37,8 +37,11 @@ from .standardization_report import (
 from .summary_outputs import (
     build_analyst_summary,
     build_executive_summary,
+    format_analyst_summary_txt,
+    format_executive_summary_txt,
     write_summary_json,
     write_summary_tables_csv,
+    write_summary_txt,
 )
 
 try:
@@ -989,6 +992,19 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                     STANDARDIZATION_REPORT_DIR / "analyst_summary.json"
                 ),
             )
+            executive_summary_txt_path = write_summary_txt(
+                format_executive_summary_txt(executive_summary_payload),
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "executive_summary.txt"
+                ),
+            )
+
+            analyst_summary_txt_path = write_summary_txt(
+                format_analyst_summary_txt(analyst_summary_payload),
+                resolve_writable_destination(
+                    STANDARDIZATION_REPORT_DIR / "analyst_summary.txt"
+                ),
+            )
             summary_table_files = write_summary_tables_csv(
                 merged_df=merged_df,
                 conflicts=merge_conflicts,
@@ -1064,12 +1080,16 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                     "path": str(executive_summary_path),
                     "filename": executive_summary_path.name,
                     "download_url": f"/reports/{executive_summary_path.name}",
+                    "txt_filename": executive_summary_txt_path.name,
+                    "txt_download_url": f"/reports/{executive_summary_txt_path.name}",
                     "summary": executive_summary_payload,
                 },
                 "analyst": {
                     "path": str(analyst_summary_path),
                     "filename": analyst_summary_path.name,
                     "download_url": f"/reports/{analyst_summary_path.name}",
+                    "txt_filename": analyst_summary_txt_path.name,
+                    "txt_download_url": f"/reports/{analyst_summary_txt_path.name}",
                     "summary": analyst_summary_payload,
                 },
                 "tables": summary_table_files,
