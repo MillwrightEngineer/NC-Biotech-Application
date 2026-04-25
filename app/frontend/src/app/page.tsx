@@ -487,7 +487,7 @@ export default function Home() {
                           }}
                           aria-label={`Remove ${file.name}`}
                         >
-                         x <i className="fa-solid fa-xmark" aria-hidden="true" />
+                          <i className="fa-solid fa-xmark" aria-hidden="true" />
                         </span>
                       </div>
                     ))}
@@ -1120,8 +1120,11 @@ export default function Home() {
             ) : null}
 
             {result?.unified_dataset ? (
-              <div className="summary-card">
-                <div className="section-title">Merged Dataset</div>
+              <div className="summary-card merged-dataset-card">
+                <div className="section-title merged-dataset-title">
+                  <i className="fa-solid fa-table" aria-hidden="true" />
+                  Merged Dataset
+                </div>
                 <p className="muted">
                   {result.unified_dataset.record_count} merged rows from{" "}
                   {result.unified_dataset.sources.join(", ")}
@@ -1138,7 +1141,13 @@ export default function Home() {
                   </p>
                 )}
 
-                <div className="filter-row">
+                <div className="filter-section">
+                  <div className="filter-section-header">
+                    <i className="fa-solid fa-filter" aria-hidden="true" />
+                    <span>Filter export</span>
+                    <span className="filter-hint">Filters apply to CSV &amp; XLSX downloads</span>
+                  </div>
+                  <div className="filter-row">
                   <label htmlFor="filter-source">Source</label>
                   <select
                     id="filter-source"
@@ -1185,6 +1194,7 @@ export default function Home() {
                     onChange={(e) => setFilterIndication(e.target.value)}
                     placeholder="e.g. diabetes, obesity, oncology"
                   />
+                  </div>
                 </div>
 
                 <div className="report-buttons">
