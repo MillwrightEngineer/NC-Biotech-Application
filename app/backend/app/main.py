@@ -37,6 +37,7 @@ from .standardization_report import (
 from .summary_outputs import (
     build_analyst_summary,
     build_executive_summary,
+    build_visualization_summary,
     format_analyst_summary_txt,
     format_executive_summary_txt,
     write_summary_json,
@@ -450,12 +451,23 @@ def get_merged_dataset(
     if not merged_path.exists():
         raise HTTPException(status_code=404, detail="Merged dataset not found.")
 
+    requested_suffix = merged_path.suffix.lower()
+    effective_format = "xlsx" if requested_suffix == ".xlsx" else format
+
     filters_active = any([source, highest_phase, developer, drug_name, indication])
     if not filters_active:
-        return FileResponse(merged_path)
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if effective_format == "xlsx"
+            else "text/csv"
+        )
+        return FileResponse(merged_path, media_type=media_type)
 
     try:
-        df = pd.read_csv(merged_path)
+        if requested_suffix == ".xlsx":
+            df = pd.read_excel(merged_path)
+        else:
+            df = pd.read_csv(merged_path)
     except Exception as exc:
         logger.exception("Failed to read merged dataset '%s': %s", merged_filename, exc)
         raise HTTPException(status_code=500, detail="Failed to read merged dataset.")
@@ -486,7 +498,7 @@ def get_merged_dataset(
     )
 
     stem = Path(merged_filename).stem
-    if format == "xlsx":
+    if effective_format == "xlsx":
         buffer = BytesIO()
         df.to_excel(buffer, index=False, engine="openpyxl")
         buffer.seek(0)
@@ -503,6 +515,34 @@ def get_merged_dataset(
         buffer,
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{stem}_filtered.csv"'},
+    )
+
+
+@app.get("/merged/{merged_filename}/visualization-summary")
+def get_merged_visualization_summary(merged_filename: str):
+    merged_path = UPLOAD_DIR / merged_filename
+    if not merged_path.exists():
+        raise HTTPException(status_code=404, detail="Merged dataset not found.")
+
+    try:
+        if merged_path.suffix.lower() == ".xlsx":
+            df = pd.read_excel(merged_path)
+        else:
+            df = pd.read_csv(merged_path)
+    except Exception as exc:
+        logger.exception(
+            "Failed to read merged dataset '%s' for visualization summary: %s",
+            merged_filename,
+            exc,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to read merged dataset for visualization summary.",
+        )
+
+    return build_visualization_summary(
+        merged_df=df,
+        merged_filename=merged_filename,
     )
 
 

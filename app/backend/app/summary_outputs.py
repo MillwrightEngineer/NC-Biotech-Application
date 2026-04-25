@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import ast
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +25,25 @@ def _normalize_list_value(value: Any) -> list[str]:
         return []
     if isinstance(value, list):
         return [str(item).strip() for item in value if not _is_missing(item)]
+    return [str(value).strip()]
+
+
+def parse_list_like_value(value: Any) -> list[str]:
+    if _is_missing(value):
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if not _is_missing(item)]
+    if isinstance(value, str):
+        raw_value = value.strip()
+        if not raw_value:
+            return []
+        try:
+            parsed = ast.literal_eval(raw_value)
+        except (ValueError, SyntaxError):
+            parsed = None
+        if isinstance(parsed, list):
+            return [str(item).strip() for item in parsed if not _is_missing(item)]
+        return [part.strip() for part in raw_value.split(";") if part.strip()]
     return [str(value).strip()]
 
 
@@ -77,7 +97,7 @@ def summarize_list_counts(
     if column not in df.columns:
         return []
 
-    exploded = df[column].explode()
+    exploded = df[column].map(parse_list_like_value).explode()
     exploded = exploded[~exploded.map(_is_missing)]
     return _records_from_value_counts(exploded, label)
 
@@ -86,8 +106,87 @@ def summarize_source_counts(df: pd.DataFrame) -> list[dict[str, Any]]:
     if "source_datasets" not in df.columns:
         return []
 
-    series = df["source_datasets"].map(_normalize_source_bucket)
+    series = df["source_datasets"].map(parse_list_like_value).map(_normalize_source_bucket)
     return _records_from_value_counts(series, "source")
+
+
+def build_visualization_summary(
+    *,
+    merged_df: pd.DataFrame,
+    merged_filename: str,
+    top_n: int = 12,
+) -> dict[str, Any]:
+    key_fields = [
+        "highest_phase",
+        "indication_phases",
+        "mechanisms_of_action",
+        "route_of_admin",
+    ]
+    available_fields = [field for field in key_fields if field in merged_df.columns]
+
+    unique_drug_column = "drug_name" if "drug_name" in merged_df.columns else None
+    unique_drugs = (
+        int(
+            merged_df[unique_drug_column]
+            .dropna()
+            .astype(str)
+            .str.strip()
+            .replace("", pd.NA)
+            .dropna()
+            .nunique()
+        )
+        if unique_drug_column
+        else 0
+    )
+
+    unique_highest_phases = (
+        int(
+            merged_df["highest_phase"]
+            .dropna()
+            .astype(str)
+            .str.strip()
+            .replace("", pd.NA)
+            .dropna()
+            .nunique()
+        )
+        if "highest_phase" in merged_df.columns
+        else 0
+    )
+
+    missing_key_field_count = 0
+    if available_fields:
+        missing_mask_df = merged_df[available_fields].apply(lambda column: column.map(_is_missing))
+        missing_key_field_count = int(
+            missing_mask_df.any(axis=1).sum()
+        )
+
+    phase_counts = summarize_scalar_counts(merged_df, "highest_phase", "highest_phase")
+    indication_phase_counts = summarize_list_counts(
+        merged_df, "indication_phases", "indication_phase"
+    )
+    mechanism_counts = summarize_list_counts(
+        merged_df, "mechanisms_of_action", "mechanism_of_action"
+    )
+    route_counts = summarize_list_counts(merged_df, "route_of_admin", "route_of_admin")
+
+    return {
+        "dataset": {
+            "filename": merged_filename,
+            "record_count": int(len(merged_df)),
+        },
+        "metrics": {
+            "total_merged_records": int(len(merged_df)),
+            "unique_drugs": unique_drugs,
+            "unique_highest_phases": unique_highest_phases,
+            "records_with_missing_key_visualization_fields": missing_key_field_count,
+        },
+        "charts": {
+            "highest_phase": phase_counts,
+            "indication_phases": indication_phase_counts[:top_n],
+            "mechanisms_of_action": mechanism_counts[:top_n],
+            "route_of_admin": route_counts[:top_n],
+        },
+    }
 
 
 def summarize_conflicts(conflicts: list[dict[str, Any]]) -> dict[str, Any]:
@@ -244,6 +343,7 @@ def write_summary_tables_csv(
         }
         for key, path in files.items()
     }
+
     
 def _format_count_rows(
     title: str,
