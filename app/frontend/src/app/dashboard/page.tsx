@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AppNavigation } from "@/components/AppNavigation";
 import {
@@ -69,13 +69,15 @@ function MetricCard({
   title,
   value,
   detail,
+  compact = false,
 }: {
   title: string;
   value: number;
   detail?: string;
+  compact?: boolean;
 }) {
   return (
-    <div className="summary-card metric-card">
+    <div className={`summary-card metric-card ${compact ? "metric-card-compact" : ""}`}>
       <div className="metric-label">{title}</div>
       <p>{formatCount(value)}</p>
       {detail ? <div className="metric-detail">{detail}</div> : null}
@@ -83,25 +85,51 @@ function MetricCard({
   );
 }
 
-function HorizontalBarChart({
+function BoardTile({
   title,
-  rows,
-  emptyMessage,
+  eyebrow,
+  children,
+  className = "",
 }: {
   title: string;
+  eyebrow?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`board-tile ${className}`.trim()}>
+      <div className="board-tile-header">
+        <div>
+          {eyebrow ? <p className="board-tile-eyebrow">{eyebrow}</p> : null}
+          <h3>{title}</h3>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function HorizontalBarChart({
+  rows,
+  emptyMessage,
+  compact = false,
+}: {
   rows: CountRow[];
   emptyMessage: string;
+  compact?: boolean;
 }) {
   const maxCount = Math.max(...rows.map((row) => row.count), 0);
 
   return (
-    <div className="block-card chart-card">
-      <div className="chart-card-header">
-        <div>
-          <div className="section-title">{title}</div>
-          <p className="muted chart-subtitle">Top values across merged records.</p>
+    <div className={compact ? "chart-compact" : "block-card chart-card"}>
+      {!compact ? (
+        <div className="chart-card-header">
+          <div>
+            <div className="section-title">Top values</div>
+            <p className="muted chart-subtitle">Ranked counts across merged records.</p>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="muted">{emptyMessage}</p>
@@ -129,7 +157,13 @@ function HorizontalBarChart({
   );
 }
 
-function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
+function HighestPhaseBullseye({
+  rows,
+  compact = false,
+}: {
+  rows: CountRow[];
+  compact?: boolean;
+}) {
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   const cx = 110;
   const cy = 110;
@@ -141,28 +175,33 @@ function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
   const angleStep = n > 1 ? 160 / (n - 1) : 0;
 
   return (
-    <div className="block-card chart-card">
-      <div className="chart-card-header">
-        <div>
-          <div className="section-title">Highest Phase Distribution</div>
-          <p className="muted chart-subtitle">
-            Share of merged records by clean `highest_phase`.
-          </p>
+    <div className={compact ? "chart-compact" : "block-card chart-card"}>
+      {!compact ? (
+        <div className="chart-card-header">
+          <div>
+            <div className="section-title">Highest Phase Distribution</div>
+            <p className="muted chart-subtitle">Share of merged records by clean `highest_phase`.</p>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="muted">No highest phase values are available.</p>
       ) : (
         <div className="donut-layout">
           <div className="donut-shell" aria-hidden="true">
-            <svg viewBox="0 0 280 220" style={{ width: "100%", height: "100%", transform: "none", overflow: "visible" }}>
+            <svg
+              viewBox="0 0 280 220"
+              style={{ width: "100%", height: "100%", transform: "none", overflow: "visible" }}
+            >
               {rows.map((row, idx) => {
                 const r = innerR + idx * step;
                 return (
                   <circle
                     key={row.label}
-                    cx={cx} cy={cy} r={r}
+                    cx={cx}
+                    cy={cy}
+                    r={r}
                     fill="none"
                     stroke={PHASE_COLORS[idx % PHASE_COLORS.length]}
                     strokeWidth={ringThickness}
@@ -170,13 +209,18 @@ function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
                 );
               })}
 
-              {/* Center label */}
-              <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle"
-                fontSize="8" fontWeight="bold" fill="#111">
+              <text
+                x={cx}
+                y={cy + 1}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fontSize="8"
+                fontWeight="bold"
+                fill="#111"
+              >
                 {formatCount(total)}
               </text>
 
-              {/* Lines first */}
               {rows.map((row, idx) => {
                 const r = innerR + idx * step;
                 const angleDeg = -80 + idx * angleStep;
@@ -185,10 +229,19 @@ function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
                 const y1 = cy + (r + ringThickness / 2) * Math.sin(angleRad);
                 const x2 = cx + (r + ringThickness / 2 + 16) * Math.cos(angleRad);
                 const y2 = cy + (r + ringThickness / 2 + 16) * Math.sin(angleRad);
-                return <line key={row.label} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#6b7280" strokeWidth={1} />;
+                return (
+                  <line
+                    key={row.label}
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="#6b7280"
+                    strokeWidth={1}
+                  />
+                );
               })}
 
-              {/* Labels on top of everything */}
               {rows.map((row, idx) => {
                 const r = innerR + idx * step;
                 const angleDeg = -80 + idx * angleStep;
@@ -196,18 +249,21 @@ function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
                 const labelX = cx + (r + ringThickness / 2 + 20) * Math.cos(angleRad);
                 const labelY = cy + (r + ringThickness / 2 + 20) * Math.sin(angleRad);
                 const anchor = angleDeg < -10 ? "end" : angleDeg > 10 ? "start" : "middle";
-                const label = formatCount(row.count);
                 return (
                   <g key={row.label}>
                     <text
-                      x={labelX} y={labelY}
+                      x={labelX}
+                      y={labelY}
                       textAnchor={anchor}
                       dominantBaseline="middle"
-                      fontSize="8.5" fontWeight="600"
-                      stroke="white" strokeWidth={3} paintOrder="stroke"
+                      fontSize="8.5"
+                      fontWeight="600"
+                      stroke="white"
+                      strokeWidth={3}
+                      paintOrder="stroke"
                       fill="#111"
                     >
-                      {label}
+                      {formatCount(row.count)}
                     </text>
                   </g>
                 );
@@ -245,10 +301,15 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<VisualizationSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeField, setActiveField] = useState("Highest Phase");
 
   const handleExportDashboard = () => {
     if (typeof window === "undefined") return;
     window.print();
+  };
+
+  const handleSelectField = (fieldKey: string) => {
+    setActiveField(fieldKey);
   };
 
   useEffect(() => {
@@ -265,9 +326,7 @@ export default function DashboardPage() {
     const loadSummary = async () => {
       try {
         const response = await fetch(
-          `${backendBaseUrl}/merged/${encodeURIComponent(
-            savedDataset.filename
-          )}/visualization-summary`,
+          `${backendBaseUrl}/merged/${encodeURIComponent(savedDataset.filename)}/visualization-summary`,
           { signal: controller.signal }
         );
 
@@ -303,8 +362,7 @@ export default function DashboardPage() {
     [summary]
   );
   const mechanismRows = useMemo(
-    () =>
-      normalizeRows(summary?.charts.mechanisms_of_action ?? [], "mechanism_of_action"),
+    () => normalizeRows(summary?.charts.mechanisms_of_action ?? [], "mechanism_of_action"),
     [summary]
   );
   const routeRows = useMemo(
@@ -312,9 +370,58 @@ export default function DashboardPage() {
     [summary]
   );
 
+  const fieldItems = useMemo(
+    () => [
+      {
+        key: "Highest Phase",
+        label: "Highest Phase",
+        detail: `${summary?.metrics.unique_highest_phases ?? 0} distinct values`,
+        swatch: PHASE_COLORS[0],
+        rows: highestPhaseRows,
+      },
+      {
+        key: "Indication Phases",
+        label: "Indication Phases",
+        detail: `${summary?.charts.indication_phases.length ?? 0} chart buckets`,
+        swatch: PHASE_COLORS[1],
+        rows: indicationPhaseRows,
+      },
+      {
+        key: "Mechanisms of Action",
+        label: "Mechanisms of Action",
+        detail: `${summary?.charts.mechanisms_of_action.length ?? 0} chart buckets`,
+        swatch: PHASE_COLORS[2],
+        rows: mechanismRows,
+      },
+      {
+        key: "Route of Admin",
+        label: "Route of Admin",
+        detail: `${summary?.charts.route_of_admin.length ?? 0} chart buckets`,
+        swatch: PHASE_COLORS[3],
+        rows: routeRows,
+      },
+    ],
+    [highestPhaseRows, indicationPhaseRows, mechanismRows, routeRows, summary]
+  );
+
+  const activeFieldConfig =
+    fieldItems.find((field) => field.key === activeField) ?? fieldItems[0];
+  const activeRows = activeFieldConfig?.rows ?? [];
+  const activeLegendRows = activeRows.slice(0, 7);
+  const selectedFieldTotal = activeRows.reduce((sum, row) => sum + row.count, 0);
+  const selectedFieldCoverage =
+    summary && summary.metrics.total_merged_records > 0
+      ? (selectedFieldTotal / summary.metrics.total_merged_records) * 100
+      : 0;
+  const selectedFieldTopValue = activeRows[0];
+  const fieldTotals = fieldItems.map((field) => ({
+    label: field.label,
+    count: field.rows.reduce((sum, row) => sum + row.count, 0),
+  }));
+
   return (
-    <main className="page">
-      <section className="panel dashboard-panel">
+    <main className="page dashboard-page">
+      <section className="panel dashboard-panel board-panel">
         <AppNavigation />
 
         {!dataset ? (
@@ -322,8 +429,8 @@ export default function DashboardPage() {
             <div className="block-card">
               <div className="section-title">No merged dataset available yet</div>
               <p className="muted">
-                Upload and merge source files from the main app first, then this
-                dashboard will visualize the latest unified dataset.
+                Upload and merge source files from the main app first, then this dashboard
+                will visualize the latest unified dataset.
               </p>
               <div className="report-buttons">
                 <Link href="/" className="report-button">
@@ -334,24 +441,16 @@ export default function DashboardPage() {
           </div>
         ) : (
           <>
-            <div className="dashboard-header-card">
+            <div className="dashboard-hero-card">
               <div>
-                <p className="eyebrow">Visualization Dashboard</p>
+                <p className="eyebrow">Discovery Board</p>
                 <h2 className="dashboard-title">Merged dataset insights</h2>
                 <p className="subtitle">
-                  Counts below are calculated from the latest merged dataset export.
+                  Click a field on the left to change the main visual. Export prints the
+                  full board with charts and summary tables.
                 </p>
               </div>
-              <div className="dashboard-meta dashboard-actions">
-                <span className="status-pill status-accepted">
-                  {formatCount(dataset.record_count)} merged rows
-                </span>
-                {dataset.export_timestamp ? (
-                  <span className="muted">
-                    Exported{" "}
-                    {new Date(dataset.export_timestamp).toLocaleString("en-US")}
-                  </span>
-                ) : null}
+              <div className="dashboard-hero-actions">
                 <button
                   type="button"
                   className="report-button export-button"
@@ -370,7 +469,7 @@ export default function DashboardPage() {
               </div>
             ) : summary ? (
               <>
-                <div className="summary-grid">
+                <div className="dashboard-status-row">
                   <MetricCard
                     title="Total merged records"
                     value={summary.metrics.total_merged_records}
@@ -385,72 +484,234 @@ export default function DashboardPage() {
                   />
                   <MetricCard
                     title="Records missing key fields"
-                    value={
-                      summary.metrics.records_with_missing_key_visualization_fields
-                    }
+                    value={summary.metrics.records_with_missing_key_visualization_fields}
                     detail="Missing one or more of highest phase, indication phases, mechanism, or route."
+                    compact
                   />
                 </div>
 
-                <div className="summary-grid dashboard-main-grid">
-                  <HighestPhaseBullseye rows={highestPhaseRows} />
-                  <div className="block-card chart-card dataset-info-card">
-                    <div className="section-title">Dataset context</div>
-                    <div className="dataset-meta-list">
-                      <div>
-                        <span className="muted">File</span>
-                        <strong>{dataset.filename}</strong>
+                <div className="board-layout">
+                  <aside className="board-sidebar board-sidebar-left">
+                    <BoardTile title="Data Source Fields" eyebrow="Field browser">
+                      <div className="field-list">
+                        {fieldItems.length > 0 ? (
+                          fieldItems.map((field) => (
+                            <button
+                              key={field.key}
+                              type="button"
+                              className={`field-row field-row-button ${
+                                activeField === field.key ? "is-active" : ""
+                              }`}
+                              onClick={() => handleSelectField(field.key)}
+                              aria-pressed={activeField === field.key}
+                            >
+                              <span className="field-swatch" style={{ backgroundColor: field.swatch }} />
+                              <div className="field-row-body">
+                                <strong>{field.label}</strong>
+                                <span>{field.detail}</span>
+                              </div>
+                              {activeField === field.key ? (
+                                <span className="field-row-chip">Selected</span>
+                              ) : null}
+                            </button>
+                          ))
+                        ) : (
+                          <p className="muted">No fields are available from the merged dataset.</p>
+                        )}
                       </div>
-                      <div>
-                        <span className="muted">Sources</span>
-                        <strong>{dataset.sources.join(", ")}</strong>
-                      </div>
-                      {dataset.import_batch_id ? (
+                    </BoardTile>
+
+                    <BoardTile title="Dataset Context" eyebrow="Source info">
+                      <div className="dataset-meta-list board-dataset-meta">
                         <div>
-                          <span className="muted">Batch ID</span>
-                          <strong>{dataset.import_batch_id}</strong>
+                          <span className="muted">File</span>
+                          <strong>{dataset.filename}</strong>
                         </div>
-                      ) : null}
-                    </div>
-                    <div className="report-buttons">
-                      <a
-                        className="report-button"
-                        href={`${backendBaseUrl}${dataset.download_url}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Download CSV
-                      </a>
-                      {dataset.xlsx_download_url ? (
+                        <div>
+                          <span className="muted">Sources</span>
+                          <strong>{dataset.sources.join(", ")}</strong>
+                        </div>
+                        {dataset.import_batch_id ? (
+                          <div>
+                            <span className="muted">Batch ID</span>
+                            <strong>{dataset.import_batch_id}</strong>
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="report-buttons board-actions">
                         <a
                           className="report-button"
-                          href={`${backendBaseUrl}${dataset.xlsx_download_url}`}
+                          href={`${backendBaseUrl}${dataset.download_url}`}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Download XLSX
+                          Download CSV
                         </a>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
+                        {dataset.xlsx_download_url ? (
+                          <a
+                            className="report-button"
+                            href={`${backendBaseUrl}${dataset.xlsx_download_url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Download XLSX
+                          </a>
+                        ) : null}
+                      </div>
+                    </BoardTile>
+                  </aside>
 
-                <div className="dashboard-chart-grid">
-                  <HorizontalBarChart
-                    title="Indication Phases"
-                    rows={indicationPhaseRows}
-                    emptyMessage="No indication phase values are available."
-                  />
-                  <HorizontalBarChart
-                    title="Mechanisms of Action"
-                    rows={mechanismRows}
-                    emptyMessage="No mechanism values are available."
-                  />
-                  <HorizontalBarChart
-                    title="Routes of Administration"
-                    rows={routeRows}
-                    emptyMessage="No route values are available."
-                  />
+                  <section className="board-canvas">
+                    <div className="board-canvas-grid">
+                      <BoardTile
+                        title={`Focus: ${activeFieldConfig?.label ?? "Field"}`}
+                        eyebrow="Primary chart"
+                        className="board-tile-large"
+                      >
+                        <HighestPhaseBullseye rows={activeRows} compact />
+                        <div className="selected-field-summary">
+                          <div>
+                            <span className="muted">Records represented</span>
+                            <strong>{formatCount(selectedFieldTotal)}</strong>
+                          </div>
+                          <div>
+                            <span className="muted">Coverage</span>
+                            <strong>{selectedFieldCoverage.toFixed(1)}%</strong>
+                          </div>
+                          <div>
+                            <span className="muted">Top value</span>
+                            <strong>{selectedFieldTopValue?.label ?? "No data"}</strong>
+                          </div>
+                          <div>
+                            <span className="muted">Top count</span>
+                            <strong>
+                              {selectedFieldTopValue ? formatCount(selectedFieldTopValue.count) : "0"}
+                            </strong>
+                          </div>
+                        </div>
+                      </BoardTile>
+
+                      <BoardTile
+                        title={`Top ${activeFieldConfig?.label ?? "Rows"}`}
+                        eyebrow="Summary table"
+                        className="board-tile-large"
+                      >
+                        {activeRows.length > 0 ? (
+                          <div className="table-wrap board-preview-wrap">
+                            <table className="upload-table board-preview-table">
+                              <thead>
+                                <tr>
+                                  <th>{activeFieldConfig?.label ?? "Field"}</th>
+                                  <th>Count</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {activeRows.map((row) => (
+                                  <tr key={row.label}>
+                                    <td>{row.label}</td>
+                                    <td>{formatCount(row.count)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <p className="muted">No phase rows available.</p>
+                        )}
+                      </BoardTile>
+
+                      <BoardTile
+                        title={`Selected ${activeFieldConfig?.label ?? "field"} breakdown`}
+                        eyebrow="Field drill-down"
+                        className="board-tile-medium"
+                      >
+                        <HorizontalBarChart
+                          rows={activeRows}
+                          emptyMessage="No values are available for the selected field."
+                          compact
+                        />
+                      </BoardTile>
+
+                      <BoardTile
+                        title="Field totals"
+                        eyebrow="Browser summary"
+                        className="board-tile-medium"
+                      >
+                        <HorizontalBarChart
+                          rows={topNWithOthers(fieldTotals, 4)}
+                          emptyMessage="No field totals are available."
+                          compact
+                        />
+                      </BoardTile>
+
+                      <BoardTile
+                        title="Route of Admin"
+                        eyebrow="Breakdown"
+                        className="board-tile-medium"
+                      >
+                        <HorizontalBarChart
+                          rows={routeRows}
+                          emptyMessage="No route values are available."
+                          compact
+                        />
+                      </BoardTile>
+                    </div>
+                  </section>
+
+                  <aside className="board-sidebar board-sidebar-right">
+                    <BoardTile title="Active Focus" eyebrow="Selected field">
+                      <div className="sheet-filters">
+                        <p className="muted">
+                          The field browser drives the main chart, the summary table, and the
+                          compact drill-down panels.
+                        </p>
+                        <div className="field-focus-pill">{activeFieldConfig?.label}</div>
+                        <div className="selected-field-summary selected-field-summary-compact">
+                          <div>
+                            <span className="muted">Records</span>
+                            <strong>{formatCount(selectedFieldTotal)}</strong>
+                          </div>
+                          <div>
+                            <span className="muted">Coverage</span>
+                            <strong>{selectedFieldCoverage.toFixed(1)}%</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </BoardTile>
+
+                    <BoardTile title="Legends" eyebrow="Color key">
+                      <div className="donut-legend">
+                        {activeLegendRows.map((row, index) => {
+                          const total = activeRows.reduce((sum, item) => sum + item.count, 0);
+                          const percentage = total === 0 ? 0 : (row.count / total) * 100;
+                          return (
+                            <div key={row.label} className="legend-row">
+                              <span
+                                className="legend-swatch"
+                                style={{ backgroundColor: PHASE_COLORS[index % PHASE_COLORS.length] }}
+                              />
+                              <span className="legend-label">{row.label}</span>
+                              <span className="legend-value">
+                                {formatCount(row.count)} ({percentage.toFixed(0)}%)
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </BoardTile>
+
+                    <BoardTile title="Dataset Actions" eyebrow="Exports">
+                      <div className="report-buttons board-actions">
+                        <button
+                          type="button"
+                          className="report-button export-button"
+                          onClick={handleExportDashboard}
+                        >
+                          Export Dashboard
+                        </button>
+                      </div>
+                    </BoardTile>
+                  </aside>
                 </div>
               </>
             ) : (
