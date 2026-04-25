@@ -786,7 +786,13 @@ body {
 
 .metric-card {
   min-height: 138px;
+  border-top: 3px solid var(--accent);
+  background: linear-gradient(180deg, #f4f8ff 0%, #ffffff 100%);
 }
+
+.dashboard-status-row .metric-card:nth-child(2) { border-top-color: #2a9d8f; }
+.dashboard-status-row .metric-card:nth-child(3) { border-top-color: #7b8cff; }
+.dashboard-status-row .metric-card:nth-child(4) { border-top-color: #ee964b; }
 
 .metric-card-compact {
   background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
@@ -834,9 +840,15 @@ body {
   background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
   border: 1px solid #dbe6ff;
   border-radius: 18px;
-  padding: 16px;
+  padding: 18px;
   box-shadow: 0 10px 20px rgba(16, 38, 80, 0.08);
   min-width: 0;
+  transition: box-shadow 0.18s, transform 0.18s;
+}
+
+.board-tile:hover {
+  box-shadow: 0 16px 32px rgba(16, 38, 80, 0.13);
+  transform: translateY(-1px);
 }
 
 .board-tile-large {
@@ -944,6 +956,163 @@ body {
 .field-row-body span {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+/* Field browser dropdown */
+.field-dropdown-wrap {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.field-dropdown-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* Chart tile header actions group */
+.chart-tile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* Chart type toggle in primary chart tile */
+.chart-type-toggle {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.chart-type-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid #d0daf0;
+  background: #f4f8ff;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.chart-type-btn:hover {
+  border-color: #a0bdf0;
+  color: var(--foreground);
+  background: #edf3ff;
+}
+
+.chart-type-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(47, 109, 246, 0.25);
+}
+
+.chart-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid #c7d8f4;
+  background: #eef4ff;
+  color: #1746aa;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+  white-space: nowrap;
+}
+
+.chart-download-btn:hover {
+  background: #ddeaff;
+  border-color: #a0bdf0;
+  box-shadow: 0 2px 8px rgba(47, 109, 246, 0.15);
+}
+
+/* Disease selector in bullseye tile */
+.disease-focus-row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.disease-focus-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.disease-select-wrapper {
+  position: relative;
+}
+
+.disease-select-wrapper::after {
+  content: "▾";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.disease-focus-select {
+  width: 100%;
+  border: 1.5px solid #c7d8f4;
+  border-radius: 14px;
+  padding: 12px 40px 12px 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.disease-focus-select:hover {
+  border-color: #a0bdf0;
+  background: #f4f8ff;
+}
+
+.disease-focus-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 109, 246, 0.15);
+}
+
+.disease-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(47, 109, 246, 0.1);
+  border: 1px solid rgba(47, 109, 246, 0.22);
+  color: #1746aa;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.disease-scope-badge::before {
+  content: "●";
+  font-size: 0.5rem;
+  opacity: 0.7;
 }
 
 .sidebar-search,

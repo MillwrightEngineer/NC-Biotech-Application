@@ -44,6 +44,15 @@ const PHASE_COLORS = [
   "#7b8cff",
 ];
 
+type ChartType = "bullseye" | "pie" | "bar" | "histogram";
+
+const CHART_TYPES: Array<{ key: ChartType; label: string }> = [
+  { key: "bullseye", label: "Bullseye" },
+  { key: "pie", label: "Pie" },
+  { key: "bar", label: "Bar" },
+  { key: "histogram", label: "Histogram" },
+];
+
 function formatCount(value: number) {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -90,11 +99,13 @@ function BoardTile({
   eyebrow,
   children,
   className = "",
+  headerActions,
 }: {
   title: string;
   eyebrow?: string;
   children: ReactNode;
   className?: string;
+  headerActions?: ReactNode;
 }) {
   return (
     <section className={`board-tile ${className}`.trim()}>
@@ -103,6 +114,7 @@ function BoardTile({
           {eyebrow ? <p className="board-tile-eyebrow">{eyebrow}</p> : null}
           <h3>{title}</h3>
         </div>
+        {headerActions}
       </div>
       {children}
     </section>
@@ -294,6 +306,275 @@ function HighestPhaseBullseye({
   );
 }
 
+function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+}
+
+function PieChart({ rows }: { rows: CountRow[] }) {
+  const total = rows.reduce((sum, r) => sum + r.count, 0);
+  const cx = 130, cy = 130, outerR = 110, innerR = 54;
+  let cursor = -90;
+
+  const slices = rows.map((row, idx) => {
+    const frac = total === 0 ? 0 : row.count / total;
+    const sweep = frac * 360;
+    const start = cursor;
+    cursor += sweep;
+    return { row, idx, start, end: cursor, frac };
+  });
+
+  return (
+    <div className="donut-layout">
+      <div className="donut-shell" aria-hidden="true">
+        <svg viewBox="0 0 260 260" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          {slices.map(({ row, idx, start, end, frac }) => {
+            if (frac === 0) return null;
+            const large = end - start > 180 ? 1 : 0;
+            const o1 = polarToCartesian(cx, cy, outerR, start);
+            const o2 = polarToCartesian(cx, cy, outerR, end);
+            const i1 = polarToCartesian(cx, cy, innerR, end);
+            const i2 = polarToCartesian(cx, cy, innerR, start);
+            return (
+              <path
+                key={row.label}
+                d={`M ${o1.x} ${o1.y} A ${outerR} ${outerR} 0 ${large} 1 ${o2.x} ${o2.y} L ${i1.x} ${i1.y} A ${innerR} ${innerR} 0 ${large} 0 ${i2.x} ${i2.y} Z`}
+                fill={PHASE_COLORS[idx % PHASE_COLORS.length]}
+                stroke="white"
+                strokeWidth={2}
+              />
+            );
+          })}
+          <text x={cx} y={cy - 5} textAnchor="middle" dominantBaseline="middle" fontSize="20" fontWeight="800" fill="#111">
+            {formatCount(total)}
+          </text>
+          <text x={cx} y={cy + 14} textAnchor="middle" fontSize="10" fill="#66708a">records</text>
+        </svg>
+      </div>
+      <div className="donut-legend">
+        {rows.map((row, idx) => {
+          const pct = total === 0 ? 0 : (row.count / total) * 100;
+          return (
+            <div key={row.label} className="legend-row">
+              <span className="legend-swatch" style={{ backgroundColor: PHASE_COLORS[idx % PHASE_COLORS.length] }} />
+              <span className="legend-label">{row.label}</span>
+              <span className="legend-value">{formatCount(row.count)} ({pct.toFixed(0)}%)</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function HistogramChart({ rows }: { rows: CountRow[] }) {
+  const maxCount = Math.max(...rows.map((r) => r.count), 0);
+  const chartH = 180;
+  const labelH = 60;
+  const totalW = 480;
+  const barSlot = rows.length > 0 ? Math.floor(totalW / rows.length) : 40;
+  const barW = Math.max(16, Math.min(52, barSlot - 10));
+
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <svg
+        viewBox={`0 0 ${totalW} ${chartH + labelH}`}
+        style={{ width: "100%", minWidth: 260 }}
+        aria-label="Histogram chart"
+      >
+        <line x1={0} y1={chartH} x2={totalW} y2={chartH} stroke="#e2ebfb" strokeWidth={1} />
+        {rows.map((row, idx) => {
+          const barH = maxCount === 0 ? 0 : Math.max(2, (row.count / maxCount) * chartH);
+          const x = idx * barSlot + (barSlot - barW) / 2;
+          const y = chartH - barH;
+          const midX = x + barW / 2;
+          const label = row.label.length > 11 ? `${row.label.slice(0, 11)}…` : row.label;
+          return (
+            <g key={row.label}>
+              <rect
+                x={x} y={y} width={barW} height={barH} rx={4}
+                fill={PHASE_COLORS[idx % PHASE_COLORS.length]}
+              />
+              <text x={midX} y={y - 5} textAnchor="middle" fontSize="9" fontWeight="700" fill="#111">
+                {formatCount(row.count)}
+              </text>
+              <text
+                x={midX} y={chartH + 10}
+                textAnchor="end" fontSize="9" fill="#66708a"
+                transform={`rotate(-40 ${midX} ${chartH + 10})`}
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function svgPt(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function buildChartSvg(
+  rows: CountRow[],
+  chartType: ChartType,
+  stats: { total: number; coverage: number; topLabel: string; topCount: number }
+): string {
+  const N = new Intl.NumberFormat("en-US");
+  const fmt = (n: number) => N.format(n);
+  const W = 900, pad = 24;
+  const footerH = 80;
+
+  function statsRow(y: number): string {
+    const items = [
+      ["Records represented", fmt(stats.total)],
+      ["Coverage", `${stats.coverage.toFixed(1)}%`],
+      ["Top value", stats.topLabel],
+      ["Top count", fmt(stats.topCount)],
+    ];
+    const colW = W / items.length;
+    return [
+      `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#e2ebfb" stroke-width="1"/>`,
+      ...items.map(([label, val], i) => `
+        <text x="${i * colW + pad}" y="${y + 22}" font-size="12" fill="#66708a" font-family="system-ui,sans-serif">${label}</text>
+        <text x="${i * colW + pad}" y="${y + 46}" font-size="16" font-weight="800" fill="#0f1b2d" font-family="system-ui,sans-serif">${val}</text>`),
+    ].join("");
+  }
+
+  function legendBlock(rows: CountRow[], total: number, startX: number, startY: number): string {
+    return rows.map((row, idx) => {
+      const pct = total === 0 ? 0 : (row.count / total) * 100;
+      const y = startY + idx * 38;
+      const color = PHASE_COLORS[idx % PHASE_COLORS.length];
+      return `
+        <circle cx="${startX + 10}" cy="${y + 10}" r="9" fill="${color}"/>
+        <text x="${startX + 28}" y="${y + 15}" font-size="14" fill="#222" font-family="system-ui,sans-serif">${row.label}</text>
+        <text x="${W - pad}" y="${y + 15}" text-anchor="end" font-size="14" font-weight="700" fill="#111" font-family="system-ui,sans-serif">${fmt(row.count)} (${pct.toFixed(0)}%)</text>`;
+    }).join("");
+  }
+
+  if (chartType === "bullseye" || chartType === "pie") {
+    const total = rows.reduce((s, r) => s + r.count, 0);
+    const chartAreaW = 430;
+    const legendX = chartAreaW + pad;
+    const chartH = Math.max(420, rows.length * 38 + 60);
+    const totalH = chartH + footerH + 16;
+    const cx = 210, cy = chartH / 2;
+    let chartShapes = "";
+
+    if (chartType === "bullseye") {
+      const outerR = 165, innerR = 26;
+      const n = rows.length;
+      const step = n > 1 ? (outerR - innerR) / (n - 1) : 0;
+      const thick = step * 0.7;
+      const aStep = n > 1 ? 160 / (n - 1) : 0;
+      const rings = rows.map((_row, idx) => {
+        const r = innerR + idx * step;
+        return `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="none" stroke="${PHASE_COLORS[idx % PHASE_COLORS.length]}" stroke-width="${thick.toFixed(1)}"/>`;
+      }).join("");
+      const leaders = rows.map((row, idx) => {
+        const r = innerR + idx * step;
+        const deg = -80 + idx * aStep;
+        const p1 = svgPt(cx, cy, r + thick / 2, deg);
+        const p2 = svgPt(cx, cy, r + thick / 2 + 18, deg);
+        const pl = svgPt(cx, cy, r + thick / 2 + 26, deg);
+        const anchor = deg < -10 ? "end" : deg > 10 ? "start" : "middle";
+        return `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="#9aa7bd" stroke-width="1"/>
+        <text x="${pl.x.toFixed(1)}" y="${(pl.y + 4).toFixed(1)}" text-anchor="${anchor}" font-size="11" font-weight="700" fill="#111" stroke="white" stroke-width="3" paint-order="stroke" font-family="system-ui,sans-serif">${fmt(row.count)}</text>`;
+      }).join("");
+      chartShapes = `${rings}<circle cx="${cx}" cy="${cy}" r="21" fill="white"/>
+        <text x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="middle" font-size="15" font-weight="800" fill="#111" font-family="system-ui,sans-serif">${fmt(total)}</text>
+        ${leaders}`;
+    } else {
+      const outerR = 165, innerR = 84;
+      let cursor = -90;
+      const slices = rows.map((row, idx) => {
+        const frac = total === 0 ? 0 : row.count / total;
+        const sweep = frac * 360;
+        const start = cursor; cursor += sweep;
+        if (frac === 0) return "";
+        const large = sweep > 180 ? 1 : 0;
+        const o1 = svgPt(cx, cy, outerR, start), o2 = svgPt(cx, cy, outerR, start + sweep);
+        const i1 = svgPt(cx, cy, innerR, start + sweep), i2 = svgPt(cx, cy, innerR, start);
+        return `<path d="M ${o1.x.toFixed(1)} ${o1.y.toFixed(1)} A ${outerR} ${outerR} 0 ${large} 1 ${o2.x.toFixed(1)} ${o2.y.toFixed(1)} L ${i1.x.toFixed(1)} ${i1.y.toFixed(1)} A ${innerR} ${innerR} 0 ${large} 0 ${i2.x.toFixed(1)} ${i2.y.toFixed(1)} Z" fill="${PHASE_COLORS[idx % PHASE_COLORS.length]}" stroke="white" stroke-width="2"/>`;
+      }).join("");
+      chartShapes = `${slices}
+        <text x="${cx}" y="${cy - 6}" text-anchor="middle" dominant-baseline="middle" font-size="20" font-weight="800" fill="#111" font-family="system-ui,sans-serif">${fmt(total)}</text>
+        <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="#66708a" font-family="system-ui,sans-serif">records</text>`;
+    }
+
+    return `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}">
+  <rect width="${W}" height="${totalH}" fill="white"/>
+  ${chartShapes}
+  ${legendBlock(rows, total, legendX, 40)}
+  ${statsRow(chartH + 8)}
+</svg>`;
+  }
+
+  if (chartType === "bar") {
+    const maxCount = Math.max(...rows.map((r) => r.count), 0);
+    const barH = 28, gap = 12, labelW = 220, barMaxW = 380;
+    const topPad = 16;
+    const chartH = topPad + rows.length * (barH + gap);
+    const totalH = chartH + footerH + 24;
+    const bars = rows.map((row, i) => {
+      const fillW = maxCount === 0 ? 0 : (row.count / maxCount) * barMaxW;
+      const y = topPad + i * (barH + gap);
+      const label = row.label.length > 28 ? `${row.label.slice(0, 28)}…` : row.label;
+      const color = PHASE_COLORS[i % PHASE_COLORS.length];
+      return `<text x="${pad + labelW - 8}" y="${y + barH / 2 + 5}" font-size="13" fill="#444" text-anchor="end" font-family="system-ui,sans-serif">${label}</text>
+      <rect x="${pad + labelW + 4}" y="${y}" width="${fillW.toFixed(1)}" height="${barH}" rx="4" fill="${color}"/>
+      <text x="${pad + labelW + 4 + fillW + 8}" y="${y + barH / 2 + 5}" font-size="13" fill="#333" font-weight="600" font-family="system-ui,sans-serif">${fmt(row.count)}</text>`;
+    }).join("");
+    return `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}">
+  <rect width="${W}" height="${totalH}" fill="white"/>
+  ${bars}
+  ${statsRow(chartH + 8)}
+</svg>`;
+  }
+
+  // Histogram
+  const maxCount = Math.max(...rows.map((r) => r.count), 0);
+  const chartH = 240, labelH = 70;
+  const barSlot = rows.length > 0 ? Math.floor((W - pad * 2) / rows.length) : 40;
+  const barW = Math.max(16, Math.min(60, barSlot - 10));
+  const totalH = chartH + labelH + footerH + 24;
+  const bars = rows.map((row, idx) => {
+    const bH = maxCount === 0 ? 0 : Math.max(2, (row.count / maxCount) * chartH);
+    const x = pad + idx * barSlot + (barSlot - barW) / 2;
+    const y = chartH - bH;
+    const midX = x + barW / 2;
+    const label = row.label.length > 11 ? `${row.label.slice(0, 11)}…` : row.label;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bH.toFixed(1)}" rx="4" fill="${PHASE_COLORS[idx % PHASE_COLORS.length]}"/>
+    <text x="${midX.toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#111" font-family="system-ui,sans-serif">${fmt(row.count)}</text>
+    <text x="${midX.toFixed(1)}" y="${(chartH + 14).toFixed(1)}" text-anchor="end" font-size="10" fill="#66708a" font-family="system-ui,sans-serif" transform="rotate(-40 ${midX.toFixed(1)} ${(chartH + 14).toFixed(1)})">${label}</text>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}">
+  <rect width="${W}" height="${totalH}" fill="white"/>
+  <line x1="${pad}" y1="${chartH}" x2="${W - pad}" y2="${chartH}" stroke="#e2ebfb" stroke-width="1"/>
+  ${bars}
+  ${statsRow(chartH + labelH + 8)}
+</svg>`;
+}
+
+function triggerSvgDownload(svgContent: string, filename: string): void {
+  const blob = new Blob([svgContent], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${filename}.svg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export default function DashboardPage() {
   const backendBaseUrl =
     process.env.NEXT_PUBLIC_BACKEND_BASE_URL ?? "http://127.0.0.1:8000";
@@ -302,6 +583,19 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeField, setActiveField] = useState("Highest Phase");
+  const [chartType, setChartType] = useState<ChartType>("bullseye");
+
+  const handleDownloadChart = () => {
+    const label = activeFieldConfig?.label ?? "chart";
+    const filename = `${label.toLowerCase().replace(/\s+/g, "-")}-${chartType}`;
+    const svg = buildChartSvg(activeRows, chartType, {
+      total: selectedFieldTotal,
+      coverage: selectedFieldCoverage,
+      topLabel: selectedFieldTopValue?.label ?? "—",
+      topCount: selectedFieldTopValue?.count ?? 0,
+    });
+    triggerSvgDownload(svg, filename);
+  };
 
   const handleExportDashboard = () => {
     if (typeof window === "undefined") return;
@@ -493,6 +787,25 @@ export default function DashboardPage() {
                 <div className="board-layout">
                   <aside className="board-sidebar board-sidebar-left">
                     <BoardTile title="Data Source Fields" eyebrow="Field browser">
+                      <div className="field-dropdown-wrap">
+                        <label className="field-dropdown-label" htmlFor="field-select">
+                          Select a field to visualize
+                        </label>
+                        <div className="disease-select-wrapper">
+                          <select
+                            id="field-select"
+                            className="disease-focus-select"
+                            value={activeField}
+                            onChange={(e) => handleSelectField(e.target.value)}
+                          >
+                            {fieldItems.map((field) => (
+                              <option key={field.key} value={field.key}>
+                                {field.label} — {field.detail}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                       <div className="field-list">
                         {fieldItems.length > 0 ? (
                           fieldItems.map((field) => (
@@ -567,8 +880,43 @@ export default function DashboardPage() {
                         title={`Focus: ${activeFieldConfig?.label ?? "Field"}`}
                         eyebrow="Primary chart"
                         className="board-tile-large"
+                        headerActions={
+                          <div className="chart-tile-actions">
+                            <div className="chart-type-toggle">
+                              {CHART_TYPES.map((ct) => (
+                                <button
+                                  key={ct.key}
+                                  type="button"
+                                  className={`chart-type-btn${chartType === ct.key ? " is-active" : ""}`}
+                                  onClick={() => setChartType(ct.key)}
+                                >
+                                  {ct.label}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              className="chart-download-btn"
+                              onClick={handleDownloadChart}
+                              title="Download chart"
+                            >
+                              ↓ Download
+                            </button>
+                          </div>
+                        }
                       >
-                        <HighestPhaseBullseye rows={activeRows} compact />
+                        <div>
+                          {chartType === "bullseye" && <HighestPhaseBullseye rows={activeRows} compact />}
+                          {chartType === "pie" && <PieChart rows={activeRows} />}
+                          {chartType === "bar" && (
+                            <HorizontalBarChart
+                              rows={activeRows}
+                              emptyMessage="No values available for the selected field."
+                              compact
+                            />
+                          )}
+                          {chartType === "histogram" && <HistogramChart rows={activeRows} />}
+                        </div>
                         <div className="selected-field-summary">
                           <div>
                             <span className="muted">Records represented</span>
