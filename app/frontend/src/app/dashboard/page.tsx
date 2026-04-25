@@ -58,6 +58,13 @@ function normalizeRows<T extends Record<string, string | number>>(
   }));
 }
 
+function topNWithOthers(rows: CountRow[], n: number): CountRow[] {
+  if (rows.length <= n) return rows;
+  const top = rows.slice(0, n);
+  const othersCount = rows.slice(n).reduce((sum, r) => sum + r.count, 0);
+  return [...top, { label: "Others", count: othersCount }];
+}
+
 function MetricCard({
   title,
   value,
@@ -122,27 +129,16 @@ function HorizontalBarChart({
   );
 }
 
-function HighestPhaseDonut({ rows }: { rows: CountRow[] }) {
+function HighestPhaseBullseye({ rows }: { rows: CountRow[] }) {
   const total = rows.reduce((sum, row) => sum + row.count, 0);
-  const circumference = 2 * Math.PI * 74;
-  const segments = rows.reduce<
-    Array<{ label: string; color: string; dashArray: string; dashOffset: number }>
-  >((items, row, index) => {
-    const previousOffset = items.reduce((sum, item) => {
-      const [length] = item.dashArray.split(" ");
-      return sum + Number(length);
-    }, 0);
-    const segmentLength = total === 0 ? 0 : (row.count / total) * circumference;
-
-    items.push({
-      label: row.label,
-      color: PHASE_COLORS[index % PHASE_COLORS.length],
-      dashArray: `${segmentLength} ${circumference - segmentLength}`,
-      dashOffset: -previousOffset,
-    });
-
-    return items;
-  }, []);
+  const cx = 110;
+  const cy = 110;
+  const outerR = 90;
+  const innerR = 16;
+  const n = rows.length;
+  const step = n > 1 ? (outerR - innerR) / (n - 1) : 0;
+  const ringThickness = step * 0.7;
+  const angleStep = n > 1 ? 160 / (n - 1) : 0;
 
   return (
     <div className="block-card chart-card">
@@ -160,27 +156,63 @@ function HighestPhaseDonut({ rows }: { rows: CountRow[] }) {
       ) : (
         <div className="donut-layout">
           <div className="donut-shell" aria-hidden="true">
-            <svg viewBox="0 0 200 200" className="donut-svg">
-              <circle cx="100" cy="100" r="74" className="donut-base" />
-              {segments.map((segment) => (
-                <circle
-                  key={segment.label}
-                  cx="100"
-                  cy="100"
-                  r="74"
-                  className="donut-segment"
-                  style={{
-                    stroke: segment.color,
-                    strokeDasharray: segment.dashArray,
-                    strokeDashoffset: segment.dashOffset,
-                  }}
-                />
-              ))}
+            <svg viewBox="0 0 280 220" style={{ width: "100%", height: "100%", transform: "none", overflow: "visible" }}>
+              {rows.map((row, idx) => {
+                const r = innerR + idx * step;
+                return (
+                  <circle
+                    key={row.label}
+                    cx={cx} cy={cy} r={r}
+                    fill="none"
+                    stroke={PHASE_COLORS[idx % PHASE_COLORS.length]}
+                    strokeWidth={ringThickness}
+                  />
+                );
+              })}
+
+              {/* Center label */}
+              <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle"
+                fontSize="8" fontWeight="bold" fill="#111">
+                {formatCount(total)}
+              </text>
+
+              {/* Lines first */}
+              {rows.map((row, idx) => {
+                const r = innerR + idx * step;
+                const angleDeg = -80 + idx * angleStep;
+                const angleRad = (angleDeg * Math.PI) / 180;
+                const x1 = cx + (r + ringThickness / 2) * Math.cos(angleRad);
+                const y1 = cy + (r + ringThickness / 2) * Math.sin(angleRad);
+                const x2 = cx + (r + ringThickness / 2 + 16) * Math.cos(angleRad);
+                const y2 = cy + (r + ringThickness / 2 + 16) * Math.sin(angleRad);
+                return <line key={row.label} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#6b7280" strokeWidth={1} />;
+              })}
+
+              {/* Labels on top of everything */}
+              {rows.map((row, idx) => {
+                const r = innerR + idx * step;
+                const angleDeg = -80 + idx * angleStep;
+                const angleRad = (angleDeg * Math.PI) / 180;
+                const labelX = cx + (r + ringThickness / 2 + 20) * Math.cos(angleRad);
+                const labelY = cy + (r + ringThickness / 2 + 20) * Math.sin(angleRad);
+                const anchor = angleDeg < -10 ? "end" : angleDeg > 10 ? "start" : "middle";
+                const label = formatCount(row.count);
+                return (
+                  <g key={row.label}>
+                    <text
+                      x={labelX} y={labelY}
+                      textAnchor={anchor}
+                      dominantBaseline="middle"
+                      fontSize="8.5" fontWeight="600"
+                      stroke="white" strokeWidth={3} paintOrder="stroke"
+                      fill="#111"
+                    >
+                      {label}
+                    </text>
+                  </g>
+                );
+              })}
             </svg>
-            <div className="donut-center">
-              <strong>{formatCount(total)}</strong>
-              <span>Total records</span>
-            </div>
           </div>
 
           <div className="donut-legend">
@@ -263,7 +295,7 @@ export default function DashboardPage() {
   }, [backendBaseUrl]);
 
   const highestPhaseRows = useMemo(
-    () => normalizeRows(summary?.charts.highest_phase ?? [], "highest_phase"),
+    () => topNWithOthers(normalizeRows(summary?.charts.highest_phase ?? [], "highest_phase"), 6),
     [summary]
   );
   const indicationPhaseRows = useMemo(
@@ -361,7 +393,7 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="summary-grid dashboard-main-grid">
-                  <HighestPhaseDonut rows={highestPhaseRows} />
+                  <HighestPhaseBullseye rows={highestPhaseRows} />
                   <div className="block-card chart-card dataset-info-card">
                     <div className="section-title">Dataset context</div>
                     <div className="dataset-meta-list">

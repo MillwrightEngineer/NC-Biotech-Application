@@ -813,6 +813,7 @@ body {
   position: relative;
   width: min(100%, 320px);
   aspect-ratio: 1;
+  overflow: visible;
   margin: 0 auto;
 }
 
