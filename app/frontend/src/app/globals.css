@@ -1710,7 +1710,7 @@ body {
 
 .dashboard-status-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 16px;
   margin-bottom: 18px;
 }
@@ -1745,7 +1745,7 @@ body {
 
 .board-layout {
   display: grid;
-  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) minmax(250px, 300px);
+  grid-template-columns: minmax(0, 22%) minmax(0, 1fr) minmax(0, 20%);
   gap: 18px;
   align-items: start;
 }
@@ -1755,6 +1755,7 @@ body {
   gap: 18px;
   position: sticky;
   top: 16px;
+  min-width: 0;
 }
 
 .board-canvas {
@@ -1763,8 +1764,20 @@ body {
 
 .board-canvas-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
+}
+
+.board-canvas-primary {
+  min-width: 0;
+}
+
+.board-canvas-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .board-tile {
@@ -1789,15 +1802,21 @@ body {
 .board-tile-header {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   align-items: flex-start;
   margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.board-tile-header > div:first-child {
+  flex-shrink: 0;
 }
 
 .board-tile-header h3 {
   margin: 0;
   font-size: 1.05rem;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .board-tile-eyebrow {
@@ -1908,16 +1927,17 @@ body {
 .chart-tile-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Chart type toggle in primary chart tile */
 .chart-type-toggle {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 3px;
+  flex-wrap: nowrap;
   flex-shrink: 0;
 }
 
@@ -2156,7 +2176,7 @@ body {
 
 .donut-layout {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 18px;
   align-items: center;
 }
@@ -2241,6 +2261,7 @@ body {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--foreground);
+  white-space: nowrap;
 }
 
 .bar-chart {
@@ -2251,9 +2272,10 @@ body {
 
 .bar-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1.6fr) minmax(120px, 2.4fr) auto;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 2.4fr) auto;
+  gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
 .bar-track {

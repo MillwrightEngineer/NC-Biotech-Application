@@ -53,7 +53,7 @@ export function AppNavigation() {
 
       <div className="sidebar-footer">
         <div className="sidebar-version">Version 2.1.0</div>
-        <div className="sidebar-copyright">© 2026 Pharma Analytics</div>
+        <div className="sidebar-copyright">© 2026 591 Applied AI - Team 1</div>
       </div>
     </aside>
   );

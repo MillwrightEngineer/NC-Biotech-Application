@@ -917,7 +917,7 @@ export default function VisualizationsPage() {
                         >
                           {fieldItems.map((field) => (
                             <option key={field.key} value={field.key}>
-                              {field.label} \u2014 {field.detail}
+                              {field.label} — {field.detail}
                             </option>
                           ))}
                         </select>
