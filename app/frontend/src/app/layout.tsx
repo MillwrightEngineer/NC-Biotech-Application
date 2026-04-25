@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AppNavigation } from "@/components/AppNavigation";
 
 export const metadata: Metadata = {
   title: "NC Biotech Unified Dataset",
@@ -20,7 +21,12 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="app-shell">
+        <AppNavigation />
+        <main className="app-content">
+          {children}
+        </main>
+      </body>
     </html>
   );
 }
