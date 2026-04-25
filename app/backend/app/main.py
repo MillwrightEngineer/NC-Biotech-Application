@@ -543,6 +543,70 @@ def get_merged_visualization_summary(merged_filename: str):
     )
 
 
+@app.get("/merged/{merged_filename}/preview")
+def get_merged_preview(
+    merged_filename: str,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    search: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    highest_phase: str | None = Query(default=None),
+    indication: str | None = Query(default=None),
+):
+    merged_path = UPLOAD_DIR / merged_filename
+    if not merged_path.exists():
+        raise HTTPException(status_code=404, detail="Merged dataset not found.")
+
+    try:
+        if merged_path.suffix.lower() == ".xlsx":
+            df = pd.read_excel(merged_path)
+        else:
+            df = pd.read_csv(merged_path)
+    except Exception as exc:
+        logger.exception(
+            "Failed to read merged dataset '%s' for preview: %s",
+            merged_filename,
+            exc,
+        )
+        raise HTTPException(status_code=500, detail="Failed to read merged dataset for preview.")
+
+    if source:
+        source_col = next((c for c in df.columns if c.lower() == "source"), None)
+        if source_col:
+            df = df[df[source_col].astype(str).str.lower() == source.lower()]
+
+    if highest_phase:
+        phase_col = next((c for c in df.columns if c.lower() == "highest_phase"), None)
+        if phase_col:
+            df = df[df[phase_col].astype(str).str.lower() == highest_phase.lower()]
+
+    if indication:
+        df = df[df.apply(lambda row: _matches_indication_filter(row, indication), axis=1)]
+
+    if search:
+        mask = df.apply(
+            lambda col: col.astype(str).str.contains(search, case=False, na=False)
+        ).any(axis=1)
+        df = df[mask]
+
+    total_count = len(df)
+    start = (page - 1) * page_size
+    end = start + page_size
+    page_df = df.iloc[start:end]
+
+    columns = list(page_df.columns)
+    rows = page_df.astype(object).where(pd.notna(page_df), other=None).to_dict(orient="records")
+
+    return {
+        "columns": columns,
+        "rows": rows,
+        "total_count": total_count,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": max(1, (total_count + page_size - 1) // page_size),
+    }
+
+
 def write_validated_file(extension: str, df: pd.DataFrame, destination: Path):
     if extension == ".csv":
         df.to_csv(destination, index=False)
