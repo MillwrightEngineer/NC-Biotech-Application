@@ -22,14 +22,10 @@ export function AppNavigation() {
         <Image
           src="/ncbiotechcenter.jpg"
           alt="NC Biotech Center"
-          width={36}
-          height={36}
+          width={128}
+          height={128}
           className="sidebar-logo"
         />
-        <div>
-          <div className="sidebar-title">Merged Dataset</div>
-          <div className="sidebar-subtitle">Workspace</div>
-        </div>
       </div>
 
       <nav className="sidebar-nav" aria-label="Primary navigation">
@@ -50,11 +46,6 @@ export function AppNavigation() {
           );
         })}
       </nav>
-
-      <div className="sidebar-footer">
-        <div className="sidebar-version">Version 2.1.0</div>
-        <div className="sidebar-copyright">© 2026 591 Applied AI - Team 1</div>
-      </div>
     </aside>
   );
 }
