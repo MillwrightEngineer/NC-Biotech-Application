@@ -495,16 +495,6 @@ export default function Home() {
                   >
                     Change file
                   </button>
-                  {result?.summary_outputs?.executive?.txt_download_url ? (
-                    <a
-                      className="report-button"
-                      href={`${backendBaseUrl}${result.summary_outputs.executive.txt_download_url}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Download Executive TXT
-                    </a>
-                  ) : null}
                 </div>
                 <div className="source-file-meta">
                   <div className="source-file-meta-row">
