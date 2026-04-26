@@ -343,3 +343,113 @@ def write_summary_tables_csv(
         }
         for key, path in files.items()
     }
+
+    
+def _format_count_rows(
+    title: str,
+    rows: list[dict[str, Any]],
+    label_key: str,
+) -> list[str]:
+    lines = [title]
+    if not rows:
+        lines.append("  None")
+        return lines
+
+    for row in rows:
+        label = row.get(label_key, "Unknown")
+        count = row.get("count", 0)
+        lines.append(f"  - {label}: {count}")
+    return lines
+
+
+def _format_key_value_rows(
+    title: str,
+    rows: dict[str, int] | None,
+) -> list[str]:
+    lines = [title]
+    if not rows:
+        lines.append("  None")
+        return lines
+
+    for key, value in rows.items():
+        lines.append(f"  - {key}: {value}")
+    return lines
+
+
+def format_executive_summary_txt(summary: dict[str, Any]) -> str:
+    lines: list[str] = [
+        "EXECUTIVE SUMMARY",
+        "=================",
+        f"Generated At: {summary.get('generated_at', 'Unknown')}",
+        f"Import Batch ID: {summary.get('import_batch_id', 'Unknown')}",
+        "",
+        "Key Metrics",
+        "-----------",
+        f"Merged Record Count: {summary.get('merged_record_count', 0)}",
+        f"Conflict Count: {summary.get('conflict_count', 0)}",
+        f"Records With Conflicts: {summary.get('records_with_conflicts', 0)}",
+        "",
+    ]
+
+    lines.extend(_format_key_value_rows("Source Record Counts", summary.get("source_record_counts")))
+    lines.append("")
+    lines.extend(_format_count_rows("Source Mix", summary.get("source_mix", []), "source"))
+    lines.append("")
+    lines.extend(_format_count_rows("Top Stages", summary.get("top_stages", []), "highest_phase"))
+    lines.append("")
+    lines.extend(_format_count_rows("Top Indications", summary.get("top_indications", []), "indication"))
+    lines.append("")
+    lines.extend(_format_count_rows("Top Companies", summary.get("top_companies", []), "developer"))
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def format_analyst_summary_txt(summary: dict[str, Any]) -> str:
+    batch = summary.get("batch_summary", {})
+    counts = summary.get("counts", {})
+    conflicts = summary.get("conflicts", {})
+
+    lines: list[str] = [
+        "ANALYST SUMMARY",
+        "===============",
+        f"Generated At: {summary.get('generated_at', 'Unknown')}",
+        f"Import Batch ID: {summary.get('import_batch_id', 'Unknown')}",
+        "",
+        "Batch Summary",
+        "-------------",
+        f"Input Record Count: {batch.get('input_record_count', 0)}",
+        f"Merged Record Count: {batch.get('merged_record_count', 0)}",
+        f"Records Collapsed During Merge: {batch.get('records_collapsed_during_merge', 0)}",
+        "",
+    ]
+
+    lines.extend(_format_key_value_rows("Batch Source Record Counts", batch.get("source_record_counts")))
+    lines.append("")
+    lines.extend(_format_count_rows("Counts By Stage", counts.get("by_stage", []), "highest_phase"))
+    lines.append("")
+    lines.extend(_format_count_rows("Counts By Indication", counts.get("by_indication", []), "indication"))
+    lines.append("")
+    lines.extend(_format_count_rows("Counts By Company", counts.get("by_company", []), "developer"))
+    lines.append("")
+    lines.extend(_format_count_rows("Counts By Source", counts.get("by_source", []), "source"))
+    lines.append("")
+    lines.append("Conflict Summary")
+    lines.append("----------------")
+    lines.append(f"Total Conflicts: {conflicts.get('total_conflicts', 0)}")
+    lines.append(f"Records With Conflicts: {conflicts.get('records_with_conflicts', 0)}")
+    lines.append("")
+    lines.extend(_format_count_rows("Conflicts By Field", conflicts.get("by_field", []), "field_name"))
+    lines.append("")
+    lines.extend(_format_count_rows("Conflicts By Type", conflicts.get("by_type", []), "conflict_type"))
+    lines.append("")
+    lines.extend(_format_count_rows("Conflicts By Severity", conflicts.get("by_severity", []), "severity"))
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def write_summary_txt(summary_text: str, destination: Path) -> Path:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(summary_text, encoding="utf-8")
+    return destination

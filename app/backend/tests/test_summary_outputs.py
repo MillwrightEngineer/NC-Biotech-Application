@@ -8,6 +8,8 @@ from app.summary_outputs import (
     summarize_conflicts,
     summarize_list_counts,
     summarize_source_counts,
+    format_executive_summary_txt,
+    format_analyst_summary_txt,
 )
 
 
@@ -204,3 +206,61 @@ def test_build_visualization_summary_returns_chart_ready_counts():
         row["route_of_admin"] == "Oral" and row["count"] == 2
         for row in result["charts"]["route_of_admin"]
     )
+
+
+def test_format_executive_summary_txt_includes_key_metrics():
+    summary = {
+        "generated_at": "2026-04-22T12:00:00Z",
+        "import_batch_id": "batch-123",
+        "merged_record_count": 10,
+        "conflict_count": 2,
+        "records_with_conflicts": 1,
+        "source_record_counts": {"adisinsight": 5, "globaldata": 5},
+        "source_mix": [{"source": "Adis+GlobalData", "count": 4}],
+        "top_stages": [{"highest_phase": "Phase I", "count": 3}],
+        "top_indications": [{"indication": "Oncology", "count": 6}],
+        "top_companies": [{"developer": "Org Alpha", "count": 2}],
+    }
+
+    text = format_executive_summary_txt(summary)
+
+    assert "EXECUTIVE SUMMARY" in text
+    assert "Import Batch ID: batch-123" in text
+    assert "Merged Record Count: 10" in text
+    assert "Phase I: 3" in text
+    assert "Oncology: 6" in text
+    assert "Org Alpha: 2" in text
+
+
+def test_format_analyst_summary_txt_includes_conflicts():
+    summary = {
+        "generated_at": "2026-04-22T12:00:00Z",
+        "import_batch_id": "batch-123",
+        "batch_summary": {
+            "input_record_count": 20,
+            "merged_record_count": 10,
+            "records_collapsed_during_merge": 10,
+            "source_record_counts": {"adisinsight": 10, "globaldata": 10},
+        },
+        "counts": {
+            "by_stage": [{"highest_phase": "Phase II", "count": 4}],
+            "by_indication": [{"indication": "Cardiology", "count": 2}],
+            "by_company": [{"developer": "Org Beta", "count": 1}],
+            "by_source": [{"source": "Adis", "count": 5}],
+        },
+        "conflicts": {
+            "total_conflicts": 3,
+            "records_with_conflicts": 2,
+            "by_field": [{"field_name": "developer", "count": 2}],
+            "by_type": [{"conflict_type": "value_mismatch", "count": 3}],
+            "by_severity": [{"severity": "medium", "count": 3}],
+        },
+    }
+
+    text = format_analyst_summary_txt(summary)
+
+    assert "ANALYST SUMMARY" in text
+    assert "Total Conflicts: 3" in text
+    assert "developer: 2" in text
+    assert "value_mismatch: 3" in text
+    assert "medium: 3" in text

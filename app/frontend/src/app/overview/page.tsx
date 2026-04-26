@@ -24,6 +24,8 @@ export default function OverviewPage() {
 
   const execSummary = result?.summary_outputs?.executive?.summary;
   const analystSummary = result?.summary_outputs?.analyst?.summary;
+  const executiveTxtUrl = result?.summary_outputs?.executive?.txt_download_url;
+  const analystTxtUrl = result?.summary_outputs?.analyst?.txt_download_url;
 
   const mergedCount =
     execSummary?.merged_record_count ??
@@ -203,6 +205,37 @@ export default function OverviewPage() {
                     </div>
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {(executiveTxtUrl || analystTxtUrl) && (
+            <div className="section-card">
+              <div className="section-card-title">Summary Exports</div>
+              <div className="report-buttons">
+                {executiveTxtUrl ? (
+                  <a
+                    className="btn-export"
+                    href={`${BACKEND_BASE_URL}${executiveTxtUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <i className="fa-solid fa-file-lines" aria-hidden="true" />
+                    Download Executive TXT
+                  </a>
+                ) : null}
+
+                {analystTxtUrl ? (
+                  <a
+                    className="btn-export"
+                    href={`${BACKEND_BASE_URL}${analystTxtUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <i className="fa-solid fa-file-lines" aria-hidden="true" />
+                    Download Analyst TXT
+                  </a>
+                ) : null}
               </div>
             </div>
           )}

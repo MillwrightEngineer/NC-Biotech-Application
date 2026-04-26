@@ -27,6 +27,8 @@ export type UploadResultSession = {
   summary_outputs?: {
     executive?: {
       download_url?: string;
+      txt_filename?: string;
+      txt_download_url?: string;
       summary?: {
         generated_at?: string;
         import_batch_id?: string;
@@ -42,6 +44,8 @@ export type UploadResultSession = {
     };
     analyst?: {
       download_url?: string;
+      txt_filename?: string;
+      txt_download_url?: string;
       summary?: {
         generated_at?: string;
         import_batch_id?: string;
