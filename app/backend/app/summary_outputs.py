@@ -102,6 +102,32 @@ def summarize_list_counts(
     return _records_from_value_counts(exploded, label)
 
 
+def summarize_field_stats(
+    df: pd.DataFrame,
+    column: str,
+    *,
+    is_list: bool,
+) -> dict[str, int]:
+    total_rows = int(len(df))
+    if column not in df.columns:
+        return {"rows_present": 0, "rows_missing": total_rows, "value_count": 0}
+
+    if is_list:
+        values = df[column].map(parse_list_like_value)
+        rows_present = int(values.map(bool).sum())
+        value_count = int(values.map(len).sum())
+    else:
+        present = ~df[column].map(_is_missing)
+        rows_present = int(present.sum())
+        value_count = rows_present
+
+    return {
+        "rows_present": rows_present,
+        "rows_missing": total_rows - rows_present,
+        "value_count": value_count,
+    }
+
+
 def summarize_source_counts(df: pd.DataFrame) -> list[dict[str, Any]]:
     if "source_datasets" not in df.columns:
         return []
@@ -155,7 +181,15 @@ def build_visualization_summary(
 
     missing_key_field_count = 0
     if available_fields:
-        missing_mask_df = merged_df[available_fields].apply(lambda column: column.map(_is_missing))
+        missing_columns = {}
+        for field in available_fields:
+            if field in {"indication_phases", "mechanisms_of_action", "route_of_admin"}:
+                missing_columns[field] = merged_df[field].map(
+                    lambda value: len(parse_list_like_value(value)) == 0
+                )
+            else:
+                missing_columns[field] = merged_df[field].map(_is_missing)
+        missing_mask_df = pd.DataFrame(missing_columns)
         missing_key_field_count = int(
             missing_mask_df.any(axis=1).sum()
         )
@@ -168,6 +202,20 @@ def build_visualization_summary(
         merged_df, "mechanisms_of_action", "mechanism_of_action"
     )
     route_counts = summarize_list_counts(merged_df, "route_of_admin", "route_of_admin")
+    field_stats = {
+        "highest_phase": summarize_field_stats(
+            merged_df, "highest_phase", is_list=False
+        ),
+        "indication_phases": summarize_field_stats(
+            merged_df, "indication_phases", is_list=True
+        ),
+        "mechanisms_of_action": summarize_field_stats(
+            merged_df, "mechanisms_of_action", is_list=True
+        ),
+        "route_of_admin": summarize_field_stats(
+            merged_df, "route_of_admin", is_list=True
+        ),
+    }
 
     return {
         "dataset": {
@@ -180,6 +228,7 @@ def build_visualization_summary(
             "unique_highest_phases": unique_highest_phases,
             "records_with_missing_key_visualization_fields": missing_key_field_count,
         },
+        "field_stats": field_stats,
         "charts": {
             "highest_phase": phase_counts,
             "indication_phases": indication_phase_counts[:top_n],

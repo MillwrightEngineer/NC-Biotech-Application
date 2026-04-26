@@ -336,6 +336,8 @@ def test_visualization_summary_endpoint_returns_dashboard_payload():
     summary = response.json()
     assert summary["dataset"]["filename"] == filename
     assert summary["metrics"]["total_merged_records"] == payload["unified_dataset"]["record_count"]
+    assert summary["field_stats"]["indication_phases"]["rows_present"] <= summary["metrics"]["total_merged_records"]
+    assert summary["field_stats"]["indication_phases"]["value_count"] >= summary["field_stats"]["indication_phases"]["rows_present"]
     assert any(
         row["highest_phase"] == "Phase I" and row["count"] == 1
         for row in summary["charts"]["highest_phase"]

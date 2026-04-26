@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 
 import {
   readUnifiedDatasetSession,
@@ -23,6 +24,14 @@ type VisualizationSummary = {
     unique_highest_phases: number;
     records_with_missing_key_visualization_fields: number;
   };
+  field_stats?: Record<
+    string,
+    {
+      rows_present: number;
+      rows_missing: number;
+      value_count: number;
+    }
+  >;
   charts: {
     highest_phase: Array<{ highest_phase: string; count: number }>;
     indication_phases: Array<{ indication_phase: string; count: number }>;
@@ -45,8 +54,8 @@ const PHASE_COLORS = [
 type ChartType = "bullseye" | "pie" | "bar" | "histogram";
 
 const CHART_TYPES: Array<{ key: ChartType; label: string }> = [
-  { key: "bullseye", label: "Bullseye" },
   { key: "pie", label: "Pie" },
+  { key: "bullseye", label: "Bullseye" },
   { key: "bar", label: "Bar" },
   { key: "histogram", label: "Histogram" },
 ];
@@ -324,14 +333,15 @@ function PieChart({ rows }: { rows: CountRow[] }) {
     cy = 130,
     outerR = 110,
     innerR = 54;
-  let cursor = -90;
-
   const slices = rows.map((row, idx) => {
     const frac = total === 0 ? 0 : row.count / total;
     const sweep = frac * 360;
-    const start = cursor;
-    cursor += sweep;
-    return { row, idx, start, end: cursor, frac };
+    const start =
+      -90 +
+      rows
+        .slice(0, idx)
+        .reduce((sum, prior) => sum + (total === 0 ? 0 : prior.count / total) * 360, 0);
+    return { row, idx, start, end: start + sweep, frac };
   });
 
   return (
@@ -476,7 +486,8 @@ function buildChartSvg(
   rows: CountRow[],
   chartType: ChartType,
   stats: {
-    total: number;
+    rowsPresent: number;
+    valueCount: number;
     coverage: number;
     topLabel: string;
     topCount: number;
@@ -490,10 +501,10 @@ function buildChartSvg(
 
   function statsRow(y: number): string {
     const items = [
-      ["Records represented", fmt(stats.total)],
+      ["Rows with values", fmt(stats.rowsPresent)],
       ["Coverage", `${stats.coverage.toFixed(1)}%`],
-      ["Top value", stats.topLabel],
-      ["Top count", fmt(stats.topCount)],
+      ["Values counted", fmt(stats.valueCount)],
+      ["Top value", `${stats.topLabel} (${fmt(stats.topCount)})`],
     ];
     const colW = W / items.length;
     return [
@@ -679,13 +690,14 @@ export default function VisualizationsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeField, setActiveField] = useState("Highest Phase");
-  const [chartType, setChartType] = useState<ChartType>("bullseye");
+  const [chartType, setChartType] = useState<ChartType>("pie");
 
   const handleDownloadChart = () => {
     const label = activeFieldConfig?.label ?? "chart";
     const filename = `${label.toLowerCase().replace(/\s+/g, "-")}-${chartType}`;
     const svg = buildChartSvg(activeRows, chartType, {
-      total: selectedFieldTotal,
+      rowsPresent: selectedFieldRowsPresent,
+      valueCount: selectedFieldValueCount,
       coverage: selectedFieldCoverage,
       topLabel: selectedFieldTopValue?.label ?? "\u2014",
       topCount: selectedFieldTopValue?.count ?? 0,
@@ -783,6 +795,7 @@ export default function VisualizationsPage() {
         detail: `${summary?.metrics.unique_highest_phases ?? 0} distinct values`,
         swatch: PHASE_COLORS[0],
         rows: highestPhaseRows,
+        statsKey: "highest_phase",
       },
       {
         key: "Indication Phases",
@@ -790,6 +803,7 @@ export default function VisualizationsPage() {
         detail: `${summary?.charts.indication_phases.length ?? 0} chart buckets`,
         swatch: PHASE_COLORS[1],
         rows: indicationPhaseRows,
+        statsKey: "indication_phases",
       },
       {
         key: "Mechanisms of Action",
@@ -797,6 +811,7 @@ export default function VisualizationsPage() {
         detail: `${summary?.charts.mechanisms_of_action.length ?? 0} chart buckets`,
         swatch: PHASE_COLORS[2],
         rows: mechanismRows,
+        statsKey: "mechanisms_of_action",
       },
       {
         key: "Route of Admin",
@@ -804,6 +819,7 @@ export default function VisualizationsPage() {
         detail: `${summary?.charts.route_of_admin.length ?? 0} chart buckets`,
         swatch: PHASE_COLORS[3],
         rows: routeRows,
+        statsKey: "route_of_admin",
       },
     ],
     [highestPhaseRows, indicationPhaseRows, mechanismRows, routeRows, summary]
@@ -813,18 +829,26 @@ export default function VisualizationsPage() {
     fieldItems.find((field) => field.key === activeField) ?? fieldItems[0];
   const activeRows = activeFieldConfig?.rows ?? [];
   const activeLegendRows = activeRows.slice(0, 7);
-  const selectedFieldTotal = activeRows.reduce(
+  const selectedFieldBucketTotal = activeRows.reduce(
     (sum, row) => sum + row.count,
     0
   );
+  const selectedFieldStats =
+    summary?.field_stats?.[activeFieldConfig?.statsKey ?? ""];
+  const selectedFieldRowsPresent =
+    selectedFieldStats?.rows_present ?? selectedFieldBucketTotal;
+  const selectedFieldValueCount =
+    selectedFieldStats?.value_count ?? selectedFieldBucketTotal;
   const selectedFieldCoverage =
     summary && summary.metrics.total_merged_records > 0
-      ? (selectedFieldTotal / summary.metrics.total_merged_records) * 100
+      ? (selectedFieldRowsPresent / summary.metrics.total_merged_records) * 100
       : 0;
   const selectedFieldTopValue = activeRows[0];
   const fieldTotals = fieldItems.map((field) => ({
     label: field.label,
-    count: field.rows.reduce((sum, row) => sum + row.count, 0),
+    count:
+      summary?.field_stats?.[field.statsKey]?.rows_present ??
+      field.rows.reduce((sum, row) => sum + row.count, 0),
   }));
 
   return (
@@ -837,9 +861,9 @@ export default function VisualizationsPage() {
             Upload and merge source files first, then this page will visualize
             the unified dataset.
           </p>
-          <a href="/" className="btn-primary">
+          <Link href="/" className="btn-primary">
             Go to Upload
-          </a>
+          </Link>
         </div>
       ) : (
         <>
@@ -1049,25 +1073,25 @@ export default function VisualizationsPage() {
                       </div>
                       <div className="selected-field-summary">
                         <div>
-                          <span className="muted">Records represented</span>
-                          <strong>{formatCount(selectedFieldTotal)}</strong>
+                          <span className="muted">Rows with values</span>
+                          <strong>{formatCount(selectedFieldRowsPresent)}</strong>
                         </div>
                         <div>
                           <span className="muted">Coverage</span>
                           <strong>{selectedFieldCoverage.toFixed(1)}%</strong>
                         </div>
                         <div>
-                          <span className="muted">Top value</span>
-                          <strong>
-                            {selectedFieldTopValue?.label ?? "No data"}
-                          </strong>
+                          <span className="muted">Values counted</span>
+                          <strong>{formatCount(selectedFieldValueCount)}</strong>
                         </div>
                         <div>
-                          <span className="muted">Top count</span>
+                          <span className="muted">Top value</span>
                           <strong>
                             {selectedFieldTopValue
-                              ? formatCount(selectedFieldTopValue.count)
-                              : "0"}
+                              ? `${selectedFieldTopValue.label} (${formatCount(
+                                  selectedFieldTopValue.count
+                                )})`
+                              : "No data"}
                           </strong>
                         </div>
                       </div>
@@ -1154,8 +1178,8 @@ export default function VisualizationsPage() {
                       </div>
                       <div className="selected-field-summary selected-field-summary-compact">
                         <div>
-                          <span className="muted">Records</span>
-                          <strong>{formatCount(selectedFieldTotal)}</strong>
+                          <span className="muted">Rows</span>
+                          <strong>{formatCount(selectedFieldRowsPresent)}</strong>
                         </div>
                         <div>
                           <span className="muted">Coverage</span>
