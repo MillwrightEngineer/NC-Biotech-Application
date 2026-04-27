@@ -21,3 +21,10 @@ outputs.zip
 Thumbs.db
 
 uploads/
+
+# Local environment files (per-developer secrets/config)
+.env.local
+.env.*.local
+
+# Claude Code local settings
+.claude/
