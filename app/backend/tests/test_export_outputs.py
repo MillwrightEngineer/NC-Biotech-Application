@@ -179,10 +179,8 @@ def test_filter_by_source_adis_excludes_globaldata_only():
     response = client.get(f"/merged/{filename}?source=Adis")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
-    # All returned rows must contain "Adis" in source_datasets
-    assert all(df["source_datasets"].astype(str).str.contains("Adis"))
-    # Drug Gamma is GlobalData-only — must not appear
-    assert "Drug Gamma" not in df["drug_name"].values
+    assert df["drug_name"].tolist() == ["Drug Beta"]
+    assert all(df["source_datasets"].astype(str) == "['Adis']")
 
 
 def test_filter_by_source_globaldata_excludes_adis_only():
@@ -191,9 +189,32 @@ def test_filter_by_source_globaldata_excludes_adis_only():
     response = client.get(f"/merged/{filename}?source=GlobalData")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
-    assert all(df["source_datasets"].astype(str).str.contains("GlobalData"))
-    # Drug Beta is Adis-only — must not appear
-    assert "Drug Beta" not in df["drug_name"].values
+    assert df["drug_name"].tolist() == ["Drug Gamma"]
+    assert all(df["source_datasets"].astype(str) == "['GlobalData']")
+
+
+def test_preview_filter_by_source_adis_only():
+    payload = _upload_both()
+    filename = payload["unified_dataset"]["filename"]
+    response = client.get(f"/merged/{filename}/preview?source=Adis")
+
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["total_count"] == 1
+    assert preview["rows"][0]["drug_name"] == "Drug Beta"
+    assert preview["rows"][0]["source_datasets"] == "['Adis']"
+
+
+def test_preview_filter_by_source_globaldata_only():
+    payload = _upload_both()
+    filename = payload["unified_dataset"]["filename"]
+    response = client.get(f"/merged/{filename}/preview?source=GlobalData")
+
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["total_count"] == 1
+    assert preview["rows"][0]["drug_name"] == "Drug Gamma"
+    assert preview["rows"][0]["source_datasets"] == "['GlobalData']"
 
 
 def test_filter_by_developer():
@@ -276,12 +297,10 @@ def test_filter_by_drug_name_and_indication_combines_filters():
 def test_combined_filter_source_and_phase():
     payload = _upload_both()
     filename = payload["unified_dataset"]["filename"]
-    # Adis source + Phase I → only Drug Alpha
     response = client.get(f"/merged/{filename}?source=Adis&highest_phase=Phase I")
     assert response.status_code == 200
     df = pd.read_csv(BytesIO(response.content))
-    assert len(df) == 1
-    assert df.iloc[0]["drug_name"] == "Drug Alpha"
+    assert len(df) == 0
 
 
 def test_filter_returns_xlsx_format_with_active_filter():
@@ -291,7 +310,7 @@ def test_filter_returns_xlsx_format_with_active_filter():
     assert response.status_code == 200
     assert "spreadsheetml" in response.headers["content-type"]
     df = pd.read_excel(BytesIO(response.content))
-    assert all(df["source_datasets"].astype(str).str.contains("Adis"))
+    assert df["drug_name"].tolist() == ["Drug Beta"]
 
 
 def test_filter_no_matching_rows_returns_empty_csv():
@@ -336,6 +355,8 @@ def test_visualization_summary_endpoint_returns_dashboard_payload():
     summary = response.json()
     assert summary["dataset"]["filename"] == filename
     assert summary["metrics"]["total_merged_records"] == payload["unified_dataset"]["record_count"]
+    assert summary["field_stats"]["indication_phases"]["rows_present"] <= summary["metrics"]["total_merged_records"]
+    assert summary["field_stats"]["indication_phases"]["value_count"] >= summary["field_stats"]["indication_phases"]["rows_present"]
     assert any(
         row["highest_phase"] == "Phase I" and row["count"] == 1
         for row in summary["charts"]["highest_phase"]

@@ -190,12 +190,26 @@ def test_build_visualization_summary_returns_chart_ready_counts():
     assert result["metrics"]["unique_drugs"] == 2
     assert result["metrics"]["unique_highest_phases"] == 2
     assert result["metrics"]["records_with_missing_key_visualization_fields"] == 1
+    assert result["field_stats"]["highest_phase"] == {
+        "rows_present": 2,
+        "rows_missing": 1,
+        "value_count": 2,
+    }
+    assert result["field_stats"]["indication_phases"] == {
+        "rows_present": 2,
+        "rows_missing": 1,
+        "value_count": 4,
+    }
     assert any(
         row["highest_phase"] == "Phase I" and row["count"] == 1
         for row in result["charts"]["highest_phase"]
     )
     assert any(
         row["indication_phase"] == "Oncology - Phase I" and row["count"] == 1
+        for row in result["charts"]["indication_phases"]
+    )
+    assert any(
+        row["indication_phase"] == "Immunology - Phase II" and row["count"] == 1
         for row in result["charts"]["indication_phases"]
     )
     assert any(

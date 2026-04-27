@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   readUnifiedDatasetSession,
   type UnifiedDatasetInfo,
@@ -13,6 +14,14 @@ type VisualizationSummary = {
     unique_highest_phases: number;
     records_with_missing_key_visualization_fields: number;
   };
+  field_stats?: Record<
+    string,
+    {
+      rows_present: number;
+      rows_missing: number;
+      value_count: number;
+    }
+  >;
   charts: {
     highest_phase: Array<{ highest_phase: string; count: number }>;
     indication_phases: Array<{ indication_phase: string; count: number }>;
@@ -75,95 +84,45 @@ export default function MissingDataPage() {
   }, []);
 
   const total = summary?.metrics.total_merged_records ?? 0;
+  const getFieldPresence = (
+    fieldKey: string,
+    rows: Array<{ count: number }>
+  ) => {
+    const stats = summary?.field_stats?.[fieldKey];
+    const present = stats?.rows_present ?? rows.reduce((s, r) => s + r.count, 0);
+    const missing = stats?.rows_missing ?? total - present;
+
+    return {
+      present,
+      missing,
+      total,
+      missingPct: total === 0 ? 0 : (missing / total) * 100,
+    };
+  };
 
   const missingFields: MissingField[] = summary
     ? [
         {
           label: "Highest Phase",
-          present: summary.charts.highest_phase.reduce(
-            (s, r) => s + r.count,
-            0
-          ),
-          missing:
-            total -
-            summary.charts.highest_phase.reduce((s, r) => s + r.count, 0),
-          total,
-          missingPct:
-            total === 0
-              ? 0
-              : ((total -
-                  summary.charts.highest_phase.reduce(
-                    (s, r) => s + r.count,
-                    0
-                  )) /
-                  total) *
-                100,
+          ...getFieldPresence("highest_phase", summary.charts.highest_phase),
         },
         {
           label: "Indication Phases",
-          present: summary.charts.indication_phases.reduce(
-            (s, r) => s + r.count,
-            0
+          ...getFieldPresence(
+            "indication_phases",
+            summary.charts.indication_phases
           ),
-          missing:
-            total -
-            summary.charts.indication_phases.reduce((s, r) => s + r.count, 0),
-          total,
-          missingPct:
-            total === 0
-              ? 0
-              : ((total -
-                  summary.charts.indication_phases.reduce(
-                    (s, r) => s + r.count,
-                    0
-                  )) /
-                  total) *
-                100,
         },
         {
           label: "Mechanism of Action",
-          present: summary.charts.mechanisms_of_action.reduce(
-            (s, r) => s + r.count,
-            0
+          ...getFieldPresence(
+            "mechanisms_of_action",
+            summary.charts.mechanisms_of_action
           ),
-          missing:
-            total -
-            summary.charts.mechanisms_of_action.reduce(
-              (s, r) => s + r.count,
-              0
-            ),
-          total,
-          missingPct:
-            total === 0
-              ? 0
-              : ((total -
-                  summary.charts.mechanisms_of_action.reduce(
-                    (s, r) => s + r.count,
-                    0
-                  )) /
-                  total) *
-                100,
         },
         {
           label: "Route of Admin",
-          present: summary.charts.route_of_admin.reduce(
-            (s, r) => s + r.count,
-            0
-          ),
-          missing:
-            total -
-            summary.charts.route_of_admin.reduce((s, r) => s + r.count, 0),
-          total,
-          missingPct:
-            total === 0
-              ? 0
-              : ((total -
-                  summary.charts.route_of_admin.reduce(
-                    (s, r) => s + r.count,
-                    0
-                  )) /
-                  total) *
-                100,
+          ...getFieldPresence("route_of_admin", summary.charts.route_of_admin),
         },
       ].filter((f) => f.missing > 0)
     : [];
@@ -193,9 +152,9 @@ export default function MissingDataPage() {
           <p className="empty-state-body">
             Upload your datasets to see missing data analysis.
           </p>
-          <a href="/" className="btn-primary">
+          <Link href="/" className="btn-primary">
             Go to Upload
-          </a>
+          </Link>
         </div>
       )}
 
@@ -226,7 +185,7 @@ export default function MissingDataPage() {
               </div>
             </div>
             <div className="stat-card">
-              <div className="stat-card-label">Total Missing Values</div>
+              <div className="stat-card-label">Missing Field Entries</div>
               <div className="stat-card-value">
                 {totalMissing.toLocaleString()}
               </div>

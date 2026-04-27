@@ -122,6 +122,24 @@ def test_matching_logic_uses_normalized_drug_name():
     assert merged.loc[0, "import_batch_id"] == "batch-123"
 
 
+def test_globaldata_indication_phases_only_include_development_stage():
+    schema = load_schema()
+    globaldata_df = pd.DataFrame(
+        {
+            "Drug Id": ["G-500"],
+            "Drug Name": ["Shared Drug"],
+            "Indication": ["Type 2 Diabetes; Obesity"],
+            "Development Stage": ["Preclinical"],
+            "Highest Development Stage": ["Preclinical"],
+        }
+    )
+
+    standardized, _ = build_standardized_dataframe(globaldata_df, "globaldata", schema)
+
+    assert standardized.loc[0, "indications"] == ["Type 2 Diabetes", "Obesity"]
+    assert standardized.loc[0, "indication_phases"] == ["Preclinical"]
+
+
 def test_merge_process_respects_precedence_and_combines_lists():
     schema = load_schema()
 
