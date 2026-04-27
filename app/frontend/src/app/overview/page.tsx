@@ -157,24 +157,26 @@ export default function OverviewPage() {
                       Records by Development Stage
                     </div>
                     <div className="hbar-chart">
-                      {topStages.slice(0, 10).map((row) => {
-                        const max = topStages[0]?.count ?? 1;
-                        const pct = Math.round((row.count / max) * 100);
-                        return (
-                          <div key={row.highest_phase} className="hbar-row">
-                            <div className="hbar-label">{row.highest_phase}</div>
-                            <div className="hbar-track">
-                              <div
-                                className="hbar-fill"
-                                style={{ width: `${pct}%` }}
-                              />
+                      {(() => {
+                        const max = Math.max(...topStages.map((r) => Number(r.count)), 1);
+                        return topStages.slice(0, 10).map((row) => {
+                          const pct = Math.round((Number(row.count) / max) * 100);
+                          return (
+                            <div key={row.highest_phase} className="hbar-row">
+                              <div className="hbar-label">{row.highest_phase}</div>
+                              <div className="hbar-track">
+                                <div
+                                  className="hbar-fill"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="hbar-count">
+                                {row.count.toLocaleString()}
+                              </div>
                             </div>
-                            <div className="hbar-count">
-                              {row.count.toLocaleString()}
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
                 )}
@@ -184,24 +186,26 @@ export default function OverviewPage() {
                       Top Indications
                     </div>
                     <div className="hbar-chart">
-                      {topIndications.slice(0, 10).map((row) => {
-                        const max = topIndications[0]?.count ?? 1;
-                        const pct = Math.round((row.count / max) * 100);
-                        return (
-                          <div key={row.indication} className="hbar-row">
-                            <div className="hbar-label">{row.indication}</div>
-                            <div className="hbar-track">
-                              <div
-                                className="hbar-fill"
-                                style={{ width: `${pct}%` }}
-                              />
+                      {(() => {
+                        const max = Math.max(...topIndications.map((r) => Number(r.count)), 1);
+                        return topIndications.slice(0, 10).map((row) => {
+                          const pct = Math.round((Number(row.count) / max) * 100);
+                          return (
+                            <div key={row.indication} className="hbar-row">
+                              <div className="hbar-label">{row.indication}</div>
+                              <div className="hbar-track">
+                                <div
+                                  className="hbar-fill"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="hbar-count">
+                                {row.count.toLocaleString()}
+                              </div>
                             </div>
-                            <div className="hbar-count">
-                              {row.count.toLocaleString()}
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
                 )}
