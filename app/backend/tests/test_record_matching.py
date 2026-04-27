@@ -78,7 +78,7 @@ def test_duplicate_candidates_resolve_deterministically():
 
     assert len(matches) == 1
     assert matches[0]["global_index"] == 0
-    
+
 def test_cross_source_id_lookup_primary_match():
     schema = load_schema()
 
@@ -111,7 +111,7 @@ def test_cross_source_id_lookup_primary_match():
     assert matches[0]["global_index"] == 0
     assert matches[0]["rule_name"] == "exact_source_id_match"
     assert matches[0]["confidence"] == 1.0
-    
+
 def test_many_to_one_not_allowed():
     schema = load_schema()
 

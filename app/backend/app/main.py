@@ -197,12 +197,18 @@ def parse_file(
         return pd.read_excel(BytesIO(contents), header=header_row, sheet_name=sheet_name)
     raise ValueError("Unsupported file extension.")
 
-def detect_source_and_required_fields(df: pd.DataFrame) -> tuple[str | None, list[str]]:
+def detect_source_and_required_fields(
+    df: pd.DataFrame,
+    eligible_sources: set[str] | None = None,
+) -> tuple[str | None, list[str]]:
     sources = SCHEMA.get("sources", {})
     candidates: list[tuple[str, int, int, int]] = []
     df_columns = set(df.columns)
 
     for source_name, source in sources.items():
+        if eligible_sources is not None and source_name not in eligible_sources:
+            continue
+
         source_schema = source.get("source_schema", {})
         required_fields = [
             field
@@ -693,6 +699,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
     for file in files:
         contents = await file.read()
         errors = validate_file(file)
+        source_detection_candidates = set(SCHEMA.get("sources", {})) - {"globaldata_multirow"}
 
         if errors:
             rejected_files.append(
@@ -730,6 +737,7 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
                     )
 
                     sheet_name = "Basic Drug Information"
+                    source_detection_candidates = {"globaldata_multirow"}
                 except Exception:
                     # fallback to normal single-sheet behavior
                     df = parse_file(
@@ -753,7 +761,10 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
             await file.close()
             continue
 
-        source_name, required_fields = detect_source_and_required_fields(df)
+        source_name, required_fields = detect_source_and_required_fields(
+            df,
+            eligible_sources=source_detection_candidates,
+        )
         if source_name is None:
             expected = required_fields_map()
             expected_str = "; ".join(
