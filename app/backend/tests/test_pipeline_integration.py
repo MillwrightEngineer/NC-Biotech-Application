@@ -232,3 +232,36 @@ def test_full_pipeline_metrics_are_stable_across_repeat_runs(client: TestClient)
     first_merged_df = first_merged_df.sort_values("drug_name").reset_index(drop=True)
     second_merged_df = second_merged_df.sort_values("drug_name").reset_index(drop=True)
     pd.testing.assert_frame_equal(first_merged_df, second_merged_df)
+
+
+def test_single_source_upload_returns_merge_error_not_silent_null(client: TestClient):
+    response = _post_upload(client, FULL_PIPELINE_ADIS_CSV, "")
+    # Only Adis — no GlobalData file at all
+    response = client.post(
+        "/upload",
+        files=[
+            ("files", ("adis.csv", BytesIO(FULL_PIPELINE_ADIS_CSV.encode("utf-8")), "text/csv")),
+        ],
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["unified_dataset"] is None
+    assert payload["merge_error"] is not None
+    assert "GlobalData" in payload["merge_error"]
+
+
+def test_two_adis_files_returns_merge_error_for_missing_globaldata(client: TestClient):
+    response = client.post(
+        "/upload",
+        files=[
+            ("files", ("adis1.csv", BytesIO(FULL_PIPELINE_ADIS_CSV.encode("utf-8")), "text/csv")),
+            ("files", ("adis2.csv", BytesIO(FULL_PIPELINE_ADIS_CSV.encode("utf-8")), "text/csv")),
+        ],
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["unified_dataset"] is None
+    assert payload["merge_error"] is not None
+    assert "GlobalData" in payload["merge_error"]

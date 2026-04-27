@@ -1011,6 +1011,17 @@ async def upload_files(files: Annotated[list[UploadFile], File(...)]):
 
     merge_error: str | None = None
 
+    if uploaded_files and not (has_adis and has_globaldata):
+        missing = []
+        if not has_adis:
+            missing.append("Adis Insights")
+        if not has_globaldata:
+            missing.append("GlobalData")
+        merge_error = (
+            f"Merge requires one file from each source. "
+            f"Missing source(s): {', '.join(missing)}."
+        )
+
     if has_adis and has_globaldata:
         try:
             prepared_sources = {
