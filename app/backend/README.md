@@ -8,36 +8,32 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 The API will be available at `http://127.0.0.1:8000`.
 
-## Recommended setup
+## Upload outputs
 
-Create and activate a backend-specific virtual environment from this folder:
+`POST /upload` now returns standardization reporting metadata for each processed source file and, when applicable, the merged dataset.
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
+Per-source outputs include:
+- normalized/validated output dataset
+- validation report JSON/CSV
+- standardization report JSON
+- standardization report CSV
 
-## Running tests
+Merged outputs include:
+- unified merged dataset CSV
+- merged standardization report JSON
+- merged standardization report CSV
 
-Install the backend test dependencies separately so runtime and test tooling stay clean:
+`GET /merged/{merged_filename}` supports filtered exports for merged datasets, including
+`source`, `highest_phase`, `developer`, `drug_name`, and `indication` (matched against
+canonical `drug_name` and `indications`) with CSV or XLSX output.
 
-```bash
-pip install -r requirements-test.txt
-```
+Report files are served through the existing download route:
+- `GET /reports/{report_filename}`
 
-Run the ingestion test suite:
-
-```bash
-python -m pytest
-```
-
-Current automated tests cover:
-- health endpoint
-- valid CSV upload
-- valid XLSX upload
-- invalid extension handling
-- invalid MIME type handling
-- unreadable file rejection
-- mixed valid/invalid batch uploads
-- missing files field validation
+Typical response fields for standardization reports now include:
+- `path`
+- `filename`
+- `download_url`
+- `csv_path`
+- `csv_filename`
+- `csv_download_url`

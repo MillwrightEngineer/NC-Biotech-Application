@@ -8,10 +8,28 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
+ADIS_CSV = (
+    "Drug ID,Drug Name,Highest Development Phase,Indication,"
+    "Mechanism Of Action,Organisation,Route Of Administration,"
+    "Therapeutic Class (WHO),Synonyms/Brand Names,Last Significant Update Date,Targets\n"
+    "ADI-1,Drug Alpha,Phase II,Oncology,MOA Alpha,Alpha Bio,Oral,"
+    "Antineoplastic,Alpha Syn,03/15/2024,Target Alpha\n"
+)
+
+
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr("app.main.UPLOAD_DIR", tmp_path)
+    report_dir = tmp_path / "reports"
+    standardization_dir = report_dir / "standardization"
+
     tmp_path.mkdir(parents=True, exist_ok=True)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    standardization_dir.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr("app.main.UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr("app.main.REPORT_DIR", report_dir)
+    monkeypatch.setattr("app.main.STANDARDIZATION_REPORT_DIR", standardization_dir)
+
     return TestClient(app)
 
 
@@ -23,11 +41,11 @@ def test_health_check_returns_ok(client):
 
 
 def test_upload_valid_csv_succeeds_and_saves_file(client):
-    csv_bytes = b"id,name\n1,Alice\n2,Bob\n"
+    csv_bytes = ADIS_CSV.encode("utf-8")
 
     response = client.post(
         "/upload",
-        files={"files": ("sample.csv", csv_bytes, "text/csv")},
+        files={"files": ("adis.csv", csv_bytes, "text/csv")},
     )
 
     assert response.status_code == 200
@@ -36,29 +54,38 @@ def test_upload_valid_csv_succeeds_and_saves_file(client):
     assert len(body["uploaded_files"]) == 1
 
     uploaded = body["uploaded_files"][0]
-    assert uploaded["filename"] == "sample.csv"
+    assert uploaded["filename"] == "adis.csv"
     assert uploaded["content_type"] == "text/csv"
     assert uploaded["size"] == len(csv_bytes)
-    assert Path(uploaded["path"]).name == "sample.csv"
+    assert uploaded["source"] == "adisinsight"
+    assert uploaded["validation_summary"]["valid_rows"] == 1
+    assert Path(uploaded["path"]).name == "adis.csv"
     assert Path(uploaded["path"]).exists()
 
 
 def test_upload_valid_xlsx_succeeds(client):
-    df = pd.DataFrame({"id": [1, 2], "value": ["x", "y"]})
+    df = pd.read_csv(io.BytesIO(ADIS_CSV.encode("utf-8")))
     buffer = io.BytesIO()
     df.to_excel(buffer, index=False)
     xlsx_bytes = buffer.getvalue()
 
     response = client.post(
         "/upload",
-        files={"files": ("sheet.xlsx", xlsx_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        files={
+            "files": (
+                "adis.xlsx",
+                xlsx_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["rejected_files"] == []
     assert len(body["uploaded_files"]) == 1
-    assert body["uploaded_files"][0]["filename"] == "sheet.xlsx"
+    assert body["uploaded_files"][0]["filename"] == "adis.xlsx"
+    assert body["uploaded_files"][0]["source"] == "adisinsight"
 
 
 def test_upload_rejects_invalid_extension(client):
@@ -107,7 +134,7 @@ def test_upload_rejects_wrong_mime_type_for_csv(client):
 
 
 def test_upload_mixed_batch_returns_uploaded_and_rejected_files(client):
-    good_csv = ("good.csv", b"id,name\n1,Alice\n", "text/csv")
+    good_csv = ("adis.csv", ADIS_CSV.encode("utf-8"), "text/csv")
     bad_txt = ("bad.txt", b"not valid", "text/plain")
 
     response = client.post(
@@ -119,7 +146,7 @@ def test_upload_mixed_batch_returns_uploaded_and_rejected_files(client):
     body = response.json()
     assert len(body["uploaded_files"]) == 1
     assert len(body["rejected_files"]) == 1
-    assert body["uploaded_files"][0]["filename"] == "good.csv"
+    assert body["uploaded_files"][0]["filename"] == "adis.csv"
     assert body["rejected_files"][0]["filename"] == "bad.txt"
 
 
