@@ -425,6 +425,23 @@ def _matches_indication_filter(row: pd.Series, indication_query: str) -> bool:
     return False
 
 
+def _matches_source_filter(row: pd.Series, source_query: str) -> bool:
+    normalized_query = _normalize_filter_text(source_query)
+    if not normalized_query:
+        return True
+
+    sources = {
+        _normalize_filter_text(source)
+        for source in _parse_list_like_cell(row.get("source_datasets"))
+    }
+    if normalized_query in {"adis", "globaldata"}:
+        return sources == {normalized_query}
+    if normalized_query in {"adis+globaldata", "adis,globaldata"}:
+        return sources == {"adis", "globaldata"}
+
+    return normalized_query in sources
+
+
 @app.get("/reports/{report_filename}")
 def get_report(report_filename: str):
     candidate_paths = [
@@ -475,7 +492,7 @@ def get_merged_dataset(
     original_count = len(df)
 
     if source:
-        df = df[df["source_datasets"].astype(str).str.contains(source, case=False, na=False)]
+        df = df[df.apply(lambda row: _matches_source_filter(row, source), axis=1)]
     if highest_phase:
         df = df[df["highest_phase"].astype(str).str.lower() == highest_phase.strip().lower()]
     if developer:
@@ -574,9 +591,7 @@ def get_merged_preview(
         raise HTTPException(status_code=500, detail="Failed to read merged dataset for preview.")
 
     if source:
-        source_col = next((c for c in df.columns if c.lower() == "source"), None)
-        if source_col:
-            df = df[df[source_col].astype(str).str.lower() == source.lower()]
+        df = df[df.apply(lambda row: _matches_source_filter(row, source), axis=1)]
 
     if highest_phase:
         phase_col = next((c for c in df.columns if c.lower() == "highest_phase"), None)
